@@ -1,0 +1,2852 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>pencil town</title>
+  <meta name="description" content="A third-person 3D coloured-pencil walk through the hillside village of Monteviola." />
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: #f7f4ec;
+      user-select: none;
+      -webkit-user-select: none;
+      font-family: Georgia, "Times New Roman", serif;
+    }
+    #stage {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      cursor: pointer;
+    }
+    body[data-state="playing"] #stage {
+      cursor: grab;
+    }
+    body[data-state="playing"].dragging #stage {
+      cursor: grabbing;
+    }
+    #stage canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+    }
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      z-index: 10;
+    }
+    #start-hint {
+      position: fixed;
+      left: 50%;
+      bottom: 11%;
+      transform: translateX(-50%);
+      pointer-events: auto;
+      background: rgba(248, 244, 234, 0.72);
+      border: none;
+      border-bottom: 1.5px solid rgba(76, 68, 86, 0.52);
+      border-radius: 2px;
+      padding: 6px 18px 5px;
+      color: #3a3445;
+      font-family: Georgia, "Times New Roman", serif;
+      font-style: italic;
+      font-size: 20px;
+      letter-spacing: 0.05em;
+      cursor: pointer;
+      transition: opacity 0.35s ease, transform 0.25s ease;
+    }
+    #start-hint:hover {
+      background: rgba(251, 248, 240, 0.90);
+      transform: translateX(-50%) translateY(-1px);
+    }
+    #start-hint:focus-visible {
+      outline: 2px solid #594f6b;
+      outline-offset: 3px;
+    }
+    body[data-state="playing"] #start-hint,
+    body.thumb-mode #start-hint {
+      opacity: 0;
+      pointer-events: none;
+    }
+    #controls-hint {
+      position: fixed;
+      left: 34px;
+      bottom: 26px;
+      color: rgba(68, 62, 78, 0.72);
+      font-family: Georgia, "Times New Roman", serif;
+      font-style: italic;
+      font-size: 13px;
+      letter-spacing: 0.02em;
+      opacity: 0;
+      transition: opacity 0.6s ease;
+      text-shadow: 0 1px 0 rgba(255, 252, 245, 0.9);
+    }
+    body[data-state="playing"] #controls-hint {
+      opacity: 1;
+    }
+    #caption {
+      position: fixed;
+      right: 34px;
+      bottom: 24px;
+      display: flex;
+      align-items: flex-end;
+      justify-content: flex-end;
+      min-height: 30px;
+      pointer-events: none;
+    }
+    #caption svg {
+      display: block;
+      overflow: visible;
+    }
+    #phone-controls {
+      position: fixed;
+      inset: 0;
+      display: none;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.35s ease;
+      touch-action: none;
+    }
+    #phone-stick {
+      position: fixed;
+      left: 22px;
+      bottom: 24px;
+      width: 88px;
+      height: 88px;
+      pointer-events: auto;
+      touch-action: none;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      background: rgba(248, 244, 234, 0.64);
+      box-shadow: 0 2px 8px rgba(62, 54, 72, 0.10);
+      cursor: grab;
+    }
+    #phone-stick.active {
+      background: rgba(248, 244, 234, 0.80);
+      cursor: grabbing;
+    }
+    #phone-stick svg.stick-ring {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      pointer-events: none;
+    }
+    #phone-stick-knob {
+      width: 34px;
+      height: 34px;
+      border-radius: 50%;
+      background: rgba(251, 248, 240, 0.92);
+      border: 1.8px solid rgba(76, 68, 86, 0.72);
+      box-shadow: 0 1px 4px rgba(62, 54, 72, 0.16), inset 0 0 0 2px rgba(215, 130, 103, 0.22);
+      pointer-events: none;
+      will-change: transform;
+      transform: translate3d(0px, 0px, 0px);
+    }
+    #phone-stick.active #phone-stick-knob {
+      background: rgba(250, 242, 224, 0.96);
+      border-color: rgba(66, 56, 78, 0.90);
+      box-shadow: 0 2px 6px rgba(62, 54, 72, 0.22), inset 0 0 0 2px rgba(215, 130, 103, 0.45);
+    }
+    #phone-actions {
+      position: fixed;
+      right: 22px;
+      bottom: 60px;
+      display: flex;
+      align-items: flex-end;
+      gap: 10px;
+      pointer-events: none;
+      touch-action: none;
+    }
+    .phone-btn {
+      pointer-events: auto;
+      touch-action: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 1px;
+      border-radius: 50%;
+      border: 1.6px solid rgba(76, 68, 86, 0.64);
+      background: rgba(248, 244, 234, 0.78);
+      color: #3f394a;
+      font-family: Georgia, "Times New Roman", serif;
+      font-style: italic;
+      line-height: 1;
+      box-shadow: 0 2px 7px rgba(62, 54, 72, 0.12);
+      cursor: pointer;
+      transition: transform 0.1s ease, background-color 0.15s ease, border-color 0.15s ease;
+    }
+    .phone-btn:focus-visible {
+      outline: 2px solid #594f6b;
+      outline-offset: 2px;
+    }
+    .phone-btn svg {
+      display: block;
+      pointer-events: none;
+    }
+    .phone-btn span {
+      font-size: 10px;
+      letter-spacing: 0.03em;
+      pointer-events: none;
+    }
+    #phone-run {
+      width: 42px;
+      height: 42px;
+    }
+    #phone-run.active,
+    #phone-run[aria-pressed="true"] {
+      background: rgba(235, 203, 129, 0.82);
+      border-color: rgba(88, 66, 48, 0.85);
+    }
+    #phone-jump {
+      width: 52px;
+      height: 52px;
+    }
+    #phone-jump.pressed,
+    #phone-jump:active {
+      transform: scale(0.93);
+      background: rgba(238, 198, 180, 0.86);
+      border-color: rgba(88, 58, 56, 0.85);
+    }
+    @media (max-width: 820px), (hover: none) and (pointer: coarse) {
+      #controls-hint {
+        display: none;
+      }
+      #caption {
+        right: 22px;
+        bottom: 20px;
+      }
+      #caption svg {
+        max-width: calc(100vw - 142px);
+        height: auto;
+      }
+      #phone-controls {
+        display: block;
+      }
+      body[data-state="playing"]:not(.thumb-mode) #phone-controls {
+        opacity: 1;
+      }
+      body:not([data-state="playing"]) #phone-stick,
+      body:not([data-state="playing"]) .phone-btn,
+      body.thumb-mode #phone-stick,
+      body.thumb-mode .phone-btn {
+        pointer-events: none;
+      }
+    }
+    @media (max-height: 460px) and (max-width: 960px) {
+      #controls-hint {
+        display: none;
+      }
+      #phone-controls {
+        display: block;
+      }
+      #phone-stick {
+        left: 18px;
+        bottom: 16px;
+        width: 80px;
+        height: 80px;
+      }
+      #phone-actions {
+        right: 18px;
+        bottom: 50px;
+      }
+      #caption {
+        right: 18px;
+        bottom: 14px;
+      }
+      body[data-state="playing"]:not(.thumb-mode) #phone-controls {
+        opacity: 1;
+      }
+    }
+  </style>
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+      "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+    }
+  }
+  </script>
+</head>
+<body data-state="title">
+  <div id="stage" data-testid="game-stage"></div>
+  <div id="hud">
+    <button id="start-hint" type="button" data-start="true" aria-label="Click to walk around Monteviola">click to walk</button>
+    <div id="controls-hint">wasd move · shift run · space jump · mouse look · wheel zoom</div>
+    <div id="phone-controls" role="group" aria-label="Phone controls">
+      <div id="phone-stick" aria-label="Move stick">
+        <svg class="stick-ring" viewBox="0 0 88 88" fill="none" aria-hidden="true">
+          <circle cx="44" cy="44" r="39" stroke="#4c4456" stroke-width="1.3" stroke-opacity="0.55" stroke-dasharray="4 3"/>
+          <circle cx="44.6" cy="43.5" r="37.2" stroke="#6f657a" stroke-width="0.9" stroke-opacity="0.32"/>
+          <path d="M44 9 L44 15 M44 73 L44 79 M9 44 L15 44 M73 44 L79 44" stroke="#4c4456" stroke-width="1.2" stroke-opacity="0.48" stroke-linecap="round"/>
+        </svg>
+        <div id="phone-stick-knob"></div>
+      </div>
+      <div id="phone-actions">
+        <button id="phone-run" class="phone-btn" type="button" aria-label="Run" aria-pressed="false">
+          <svg width="16" height="14" viewBox="0 0 24 20" fill="none" stroke="#3f394a" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 15 L11 10 L5 5"/>
+            <path d="M12 15 L18 10 L12 5"/>
+          </svg>
+          <span>run</span>
+        </button>
+        <button id="phone-jump" class="phone-btn" type="button" aria-label="Jump">
+          <svg width="18" height="16" viewBox="0 0 24 22" fill="none" stroke="#3f394a" stroke-width="2.0" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 17 L12 5"/>
+            <path d="M7 10 L12 5 L17 10"/>
+          </svg>
+          <span>jump</span>
+        </button>
+      </div>
+    </div>
+    <div id="caption" role="status" aria-live="polite" aria-label="monteviola, the long steps" data-caption="monteviola, the long steps"></div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+
+    // === PURE_LOGIC_START ===
+    const WORLD_BOUNDS = { minX: -45.5, maxX: 45.5, minZ: -37.2, maxZ: 20.0 };
+    const STEPS_RECT = { minX: -5.0, maxX: 5.0, zStart: -15.2, zEnd: -20.0, count: 10, height: 2.2 };
+
+    function buildColliders() {
+      const boxes = [];
+      const cylinders = [];
+      const jumpPlatforms = [];
+
+      // North retaining wall (left & right of the 10 steps)
+      boxes.push({ x0: -26.5, x1: -5.05, z0: -20.8, z1: -19.2, y0: 0, y1: 2.55, tall: true });
+      boxes.push({ x0: 5.05, x1: 26.5, z0: -20.8, z1: -19.2, y0: 0, y1: 2.55, tall: true });
+
+      // Step cheek balustrades
+      boxes.push({ x0: -5.75, x1: -4.98, z0: -20.2, z1: -15.0, y0: 0, y1: 3.1, tall: false });
+      boxes.push({ x0: 4.98, x1: 5.75, z0: -20.2, z1: -15.0, y0: 0, y1: 3.1, tall: false });
+
+      // South low parapet wall (jumpable onto top y=0.92)
+      boxes.push({ x0: -24.0, x1: 24.0, z0: 19.65, z1: 20.38, y0: 0, y1: 0.92, tall: false });
+      jumpPlatforms.push({ type: 'box', x0: -23.5, x1: 23.5, z0: 19.62, z1: 20.4, y: 0.92 });
+
+      // Upper terrace garden retaining walls (west, east, north)
+      boxes.push({ x0: -25.0, x1: -15.5, z0: -38.4, z1: -37.3, y0: 2.2, y1: 3.4, tall: true });
+      boxes.push({ x0: -15.5, x1: 15.5, z0: -38.4, z1: -37.4, y0: 2.2, y1: 3.2, tall: true });
+      boxes.push({ x0: 15.5, x1: 25.0, z0: -38.4, z1: -37.3, y0: 2.2, y1: 3.4, tall: true });
+      boxes.push({ x0: -24.8, x1: -23.6, z0: -38.0, z1: -20.0, y0: 2.2, y1: 3.5, tall: true });
+      boxes.push({ x0: 23.6, x1: 24.8, z0: -38.0, z1: -20.0, y0: 2.2, y1: 3.5, tall: true });
+
+      // Chapel & bell tower on upper walk
+      boxes.push({ x0: -6.7, x1: 1.7, z0: -36.9, z1: -26.2, y0: 2.2, y1: 11.2, tall: true });
+      boxes.push({ x0: 1.5, x1: 4.3, z0: -33.7, z1: -30.7, y0: 2.2, y1: 16.5, tall: true });
+
+      // Big tree trunk beside chapel
+      cylinders.push({ x: 8.5, z: -27.5, r: 0.78, y0: 2.2, y1: 9.0, tall: true });
+
+      // Houses around the square & lanes
+      const houses = [
+        // West row (facing +X)
+        { x: -25.6, z: 14.5, w: 6.8, d: 8.6, y: 0, h: 8.4 },
+        { x: -25.8, z: 5.9, w: 7.0, d: 7.4, y: 0, h: 10.6 },
+        // (West lane gap z in [-2.0, +2.0])
+        { x: -25.6, z: -6.3, w: 7.0, d: 7.6, y: 0, h: 10.2 },
+        { x: -25.8, z: -14.6, w: 7.2, d: 8.0, y: 0, h: 8.6 },
+        // West lane houses (north & south of lane)
+        { x: -33.2, z: -5.8, w: 7.2, d: 6.8, y: 0, h: 9.2 },
+        { x: -33.2, z: 5.5, w: 7.2, d: 6.6, y: 0, h: 8.2 },
+        { x: -40.8, z: -5.7, w: 7.2, d: 6.6, y: 0, h: 8.6 },
+        { x: -40.8, z: 5.4, w: 7.2, d: 6.4, y: 0, h: 9.6 },
+        { x: -47.6, z: -0.2, w: 4.5, d: 10.0, y: 0, h: 7.4 }, // west lane end cottage/arch
+
+        // East row (facing -X)
+        { x: 25.6, z: 14.5, w: 6.8, d: 8.6, y: 0, h: 8.6 },
+        { x: 25.8, z: 5.9, w: 7.0, d: 7.4, y: 0, h: 10.8 },
+        // (East lane gap z in [-2.0, +2.0])
+        { x: 25.6, z: -6.3, w: 7.0, d: 7.6, y: 0, h: 8.8 },
+        { x: 25.8, z: -14.6, w: 7.2, d: 8.0, y: 0, h: 10.4 },
+        // East lane houses
+        { x: 33.2, z: -5.8, w: 7.2, d: 6.8, y: 0, h: 9.5 },
+        { x: 33.2, z: 5.5, w: 7.2, d: 6.6, y: 0, h: 8.4 },
+        { x: 40.8, z: -5.7, w: 7.2, d: 6.6, y: 0, h: 8.8 },
+        { x: 40.8, z: 5.4, w: 7.2, d: 6.4, y: 0, h: 9.2 },
+        { x: 47.6, z: -0.2, w: 4.5, d: 10.0, y: 0, h: 7.6 }, // east lane end cottage/arch
+
+        // Upper walk flanking houses
+        { x: -19.5, z: -26.0, w: 7.6, d: 8.4, y: 2.2, h: 8.2 },
+        { x: 19.5, z: -26.8, w: 7.6, d: 8.4, y: 2.2, h: 8.6 },
+      ];
+      for (const h of houses) {
+        boxes.push({
+          x0: h.x - h.w * 0.5,
+          x1: h.x + h.w * 0.5,
+          z0: h.z - h.d * 0.5,
+          z1: h.z + h.d * 0.5,
+          y0: h.y,
+          y1: h.y + h.h,
+          tall: true,
+        });
+      }
+
+      // Fountain outer basin (jumpable rim at y=0.85) & inner pedestal
+      cylinders.push({ x: 0, z: 0, r: 3.24, y0: 0, y1: 0.85, tall: false });
+      cylinders.push({ x: 0, z: 0, r: 0.92, y0: 0, y1: 2.3, tall: false });
+      jumpPlatforms.push({ type: 'ring', x: 0, z: 0, rIn: 2.45, rOut: 3.28, y: 0.85 });
+
+      // Lemon cart
+      boxes.push({ x0: -12.1, x1: -9.1, z0: 8.2, z1: 10.6, y0: 0, y1: 1.45, tall: false });
+
+      // Clothesline pole in south-east square
+      cylinders.push({ x: 14.5, z: 13.5, r: 0.22, y0: 0, y1: 5.0, tall: false });
+
+      // Benches (jumpable onto seat y=0.52)
+      const benches = [
+        { x: -7.5, z: -4.8, rot: 0, y: 0 },
+        { x: 7.5, z: -4.8, rot: 0, y: 0 },
+        { x: -7.5, z: 6.5, rot: Math.PI, y: 0 },
+        { x: 11.6, z: 3.5, rot: -Math.PI / 2, y: 0 },
+        { x: 7.0, z: -23.6, rot: 0, y: 2.2 },
+      ];
+      for (const b of benches) {
+        const isRotated = Math.abs(Math.sin(b.rot)) > 0.7;
+        const hw = isRotated ? 0.36 : 1.08;
+        const hd = isRotated ? 1.08 : 0.36;
+        boxes.push({
+          x0: b.x - hw, x1: b.x + hw,
+          z0: b.z - hd, z1: b.z + hd,
+          y0: b.y, y1: b.y + 0.52,
+          tall: false,
+        });
+        jumpPlatforms.push({
+          type: 'box',
+          x0: b.x - hw - 0.05, x1: b.x + hw + 0.05,
+          z0: b.z - hd - 0.05, z1: b.z + hd + 0.05,
+          y: b.y + 0.52,
+        });
+      }
+
+      // Lamp posts
+      const lamps = [
+        { x: -6.1, z: -14.6, y: 0 },
+        { x: 6.1, z: -14.6, y: 0 },
+        { x: -6.1, z: -20.8, y: 2.2 },
+        { x: 6.1, z: -20.8, y: 2.2 },
+        { x: -16.5, z: 17.5, y: 0 },
+        { x: 16.5, z: 17.5, y: 0 },
+      ];
+      for (const l of lamps) {
+        cylinders.push({ x: l.x, z: l.z, r: 0.22, y0: l.y, y1: l.y + 4.2, tall: false });
+      }
+
+      return { boxes, cylinders, jumpPlatforms };
+    }
+
+    const WORLD_COLLIDERS = buildColliders();
+
+    function getBaseFloorHeight(x, z) {
+      // Steps zone: x in [-5.0, 5.0], z in [-20.0, -15.2]
+      if (x >= STEPS_RECT.minX && x <= STEPS_RECT.maxX && z <= STEPS_RECT.zStart && z >= STEPS_RECT.zEnd) {
+        const t = (STEPS_RECT.zStart - z) / (STEPS_RECT.zStart - STEPS_RECT.zEnd);
+        const stepIndex = Math.min(STEPS_RECT.count, Math.max(0, Math.floor(t * STEPS_RECT.count + 0.001)));
+        return (stepIndex / STEPS_RECT.count) * STEPS_RECT.height;
+      }
+      if (z < -19.8) {
+        return STEPS_RECT.height;
+      }
+      return 0;
+    }
+
+    function getGroundHeight(x, z, curY) {
+      let floor = getBaseFloorHeight(x, z);
+      for (const p of WORLD_COLLIDERS.jumpPlatforms) {
+        if (p.type === 'box') {
+          if (x >= p.x0 && x <= p.x1 && z >= p.z0 && z <= p.z1 && curY >= p.y - 0.16) {
+            if (p.y > floor) floor = p.y;
+          }
+        } else if (p.type === 'ring') {
+          const d = Math.hypot(x - p.x, z - p.z);
+          if (d >= p.rIn && d <= p.rOut && curY >= p.y - 0.16) {
+            if (p.y > floor) floor = p.y;
+          } else if (d < p.rIn && curY >= 0.50) {
+            // Shallow water inside fountain basin
+            if (0.58 > floor) floor = 0.58;
+          }
+        }
+      }
+      return floor;
+    }
+
+    function resolveHorizontalCollisions(x, y, z, radius) {
+      let nx = Math.max(WORLD_BOUNDS.minX, Math.min(WORLD_BOUNDS.maxX, x));
+      let nz = Math.max(WORLD_BOUNDS.minZ, Math.min(WORLD_BOUNDS.maxZ, z));
+
+      for (let pass = 0; pass < 2; pass++) {
+        for (const b of WORLD_COLLIDERS.boxes) {
+          if (y >= b.y1 - 0.15 || y + 1.5 <= b.y0) continue;
+          const cx = Math.max(b.x0, Math.min(b.x1, nx));
+          const cz = Math.max(b.z0, Math.min(b.z1, nz));
+          const dx = nx - cx;
+          const dz = nz - cz;
+          const d2 = dx * dx + dz * dz;
+          if (d2 < radius * radius) {
+            if (d2 > 1e-6) {
+              const d = Math.sqrt(d2);
+              const push = radius - d;
+              nx += (dx / d) * push;
+              nz += (dz / d) * push;
+            } else {
+              // Inside box: push out toward nearest edge
+              const dl = Math.abs(nx - b.x0);
+              const dr = Math.abs(b.x1 - nx);
+              const dt = Math.abs(nz - b.z0);
+              const db = Math.abs(b.z1 - nz);
+              const m = Math.min(dl, dr, dt, db);
+              if (m === dl) nx = b.x0 - radius;
+              else if (m === dr) nx = b.x1 + radius;
+              else if (m === dt) nz = b.z0 - radius;
+              else nz = b.z1 + radius;
+            }
+          }
+        }
+
+        for (const c of WORLD_COLLIDERS.cylinders) {
+          if (y >= c.y1 - 0.15 || y + 1.5 <= c.y0) continue;
+          const dx = nx - c.x;
+          const dz = nz - c.z;
+          const minD = c.r + radius;
+          const d2 = dx * dx + dz * dz;
+          if (d2 < minD * minD) {
+            const d = Math.sqrt(d2) || 0.001;
+            const push = minD - d;
+            nx += (dx / d) * push;
+            nz += (dz / d) * push;
+          }
+        }
+      }
+
+      nx = Math.max(WORLD_BOUNDS.minX, Math.min(WORLD_BOUNDS.maxX, nx));
+      nz = Math.max(WORLD_BOUNDS.minZ, Math.min(WORLD_BOUNDS.maxZ, nz));
+      return { x: nx, z: nz };
+    }
+
+    function rayIntersectBox(ox, oy, oz, dx, dy, dz, b) {
+      const invX = Math.abs(dx) > 1e-6 ? 1 / dx : 1e9;
+      const invY = Math.abs(dy) > 1e-6 ? 1 / dy : 1e9;
+      const invZ = Math.abs(dz) > 1e-6 ? 1 / dz : 1e9;
+      const tx1 = (b.x0 - ox) * invX;
+      const tx2 = (b.x1 - ox) * invX;
+      const ty1 = (b.y0 - oy) * invY;
+      const ty2 = (b.y1 - oy) * invY;
+      const tz1 = (b.z0 - oz) * invZ;
+      const tz2 = (b.z1 - oz) * invZ;
+      const tmin = Math.max(Math.min(tx1, tx2), Math.min(ty1, ty2), Math.min(tz1, tz2));
+      const tmax = Math.min(Math.max(tx1, tx2), Math.max(ty1, ty2), Math.max(tz1, tz2));
+      if (tmax < 0 || tmin > tmax || tmin > 1.0) return null;
+      return Math.max(0, tmin);
+    }
+
+    function raycastCameraWalls(targetX, targetY, targetZ, desiredX, desiredY, desiredZ, minDist = 1.6) {
+      const dx = desiredX - targetX;
+      const dy = desiredY - targetY;
+      const dz = desiredZ - targetZ;
+      const totalDist = Math.hypot(dx, dy, dz);
+      if (totalDist < 0.01) return totalDist;
+      let bestT = 1.0;
+      for (const b of WORLD_COLLIDERS.boxes) {
+        if (!b.tall) continue;
+        const t = rayIntersectBox(targetX, targetY, targetZ, dx, dy, dz, b);
+        if (t !== null && t < bestT) bestT = t;
+      }
+      const hitDist = bestT < 1.0 ? Math.max(minDist, bestT * totalDist - 0.35) : totalDist;
+      return hitDist;
+    }
+
+    function getZoneCaption(x, y, z) {
+      if (x < -22.2 && z > -3.5 && z < 3.5) return 'monteviola, the west lane';
+      if (x > 22.2 && z > -3.5 && z < 3.5) return 'monteviola, the east lane';
+      if (z <= -13.5 && z >= -21.2 && Math.abs(x) <= 6.8) return 'monteviola, the long steps';
+      if (z < -21.2) {
+        if (Math.hypot(x - 8.5, z + 27.5) < 6.5) return 'monteviola, under the big tree';
+        if (Math.hypot(x + 2.0, z + 26.0) < 8.5) return 'monteviola, by the chapel';
+        return 'monteviola, the upper walk';
+      }
+      if (z > 15.2) return 'monteviola, the south wall';
+      if (Math.hypot(x + 10.5, z - 9.4) < 4.5) return 'monteviola, the lemon cart';
+      if (Math.hypot(x, z) < 6.2) return 'monteviola, by the fountain';
+      return 'monteviola, the square';
+    }
+
+    function shortestAngleDiff(from, to) {
+      let diff = (to - from) % (Math.PI * 2);
+      if (diff > Math.PI) diff -= Math.PI * 2;
+      if (diff < -Math.PI) diff += Math.PI * 2;
+      return diff;
+    }
+
+    function dampAngle(current, target, lambda, dt) {
+      return current + shortestAngleDiff(current, target) * (1 - Math.exp(-lambda * dt));
+    }
+
+    function computeJoystickAxes(dx, dy, maxRadius, deadzone = 0.14) {
+      const dist = Math.hypot(dx, dy);
+      if (dist <= 0.0001 || maxRadius <= 0) {
+        return { moveRight: 0, moveForward: 0, knobX: 0, knobY: 0, magnitude: 0 };
+      }
+      const clamped = Math.min(dist, maxRadius);
+      const nx = dx / dist;
+      const ny = dy / dist;
+      const knobX = nx * clamped;
+      const knobY = ny * clamped;
+      const normMag = clamped / maxRadius;
+      if (normMag <= deadzone) {
+        return { moveRight: 0, moveForward: 0, knobX, knobY, magnitude: 0 };
+      }
+      const scaled = Math.min(1, (normMag - deadzone) / (1 - deadzone));
+      return {
+        moveRight: nx * scaled,
+        moveForward: -ny * scaled,
+        knobX,
+        knobY,
+        magnitude: scaled,
+      };
+    }
+
+    function stepWalkerPhysics(walker, input, dt) {
+      const clampedDt = Math.min(dt, 0.05);
+      // Horizontal input relative to camera yaw (supports both keyboard + analog phone stick)
+      const fwdX = -Math.sin(input.camYaw);
+      const fwdZ = -Math.cos(input.camYaw);
+      const rightX = Math.cos(input.camYaw);
+      const rightZ = -Math.sin(input.camYaw);
+
+      const rawFwd = (input.forward ? 1 : 0) - (input.backward ? 1 : 0) + (input.moveForward || 0);
+      const rawRight = (input.right ? 1 : 0) - (input.left ? 1 : 0) + (input.moveRight || 0);
+      let moveX = fwdX * rawFwd + rightX * rawRight;
+      let moveZ = fwdZ * rawFwd + rightZ * rawRight;
+
+      const rawLen = Math.hypot(moveX, moveZ);
+      const throttle = Math.min(1, rawLen);
+      if (rawLen > 0.001) {
+        moveX /= rawLen;
+        moveZ /= rawLen;
+      }
+
+      const running = !!input.run && rawLen > 0.001;
+      const targetSpeed = rawLen > 0.001 ? (running ? 7.6 : 4.2) * throttle : 0;
+      const accel = walker.grounded ? 16.0 : 8.5;
+      const targetVx = moveX * targetSpeed;
+      const targetVz = moveZ * targetSpeed;
+      const lerpFactor = 1 - Math.exp(-accel * clampedDt);
+      walker.vx += (targetVx - walker.vx) * lerpFactor;
+      walker.vz += (targetVz - walker.vz) * lerpFactor;
+
+      const horizSpeed = Math.hypot(walker.vx, walker.vz);
+      if (rawLen > 0.001) {
+        const targetFacing = Math.atan2(moveX, moveZ);
+        walker.facing = dampAngle(walker.facing, targetFacing, 13.0, clampedDt);
+      }
+
+      // Coyote time & jump buffer
+      if (walker.grounded) {
+        walker.coyoteTimer = 0.11;
+      } else {
+        walker.coyoteTimer = Math.max(0, walker.coyoteTimer - clampedDt);
+      }
+      if (input.jumpPressed) {
+        walker.jumpBuffer = 0.12;
+      } else {
+        walker.jumpBuffer = Math.max(0, walker.jumpBuffer - clampedDt);
+      }
+
+      if (walker.jumpBuffer > 0 && walker.coyoteTimer > 0) {
+        walker.vy = 6.9;
+        walker.grounded = false;
+        walker.coyoteTimer = 0;
+        walker.jumpBuffer = 0;
+      }
+
+      // Gravity
+      walker.vy -= 19.5 * clampedDt;
+
+      // Proposed horizontal move
+      const nextX = walker.x + walker.vx * clampedDt;
+      const nextZ = walker.z + walker.vz * clampedDt;
+      const resolved = resolveHorizontalCollisions(nextX, walker.y, nextZ, 0.34);
+      walker.x = resolved.x;
+      walker.z = resolved.z;
+
+      // Vertical move & step climbing
+      const nextY = walker.y + walker.vy * clampedDt;
+      const floorY = getGroundHeight(walker.x, walker.z, walker.y + 0.18);
+      if (nextY <= floorY && walker.vy <= 0.25) {
+        walker.y = floorY;
+        walker.vy = 0;
+        walker.grounded = true;
+      } else if (walker.grounded && floorY > walker.y && floorY - walker.y <= 0.32) {
+        // Step up smoothly onto 0.22m stairs
+        walker.y = floorY;
+        walker.vy = 0;
+      } else {
+        walker.y = nextY;
+        walker.grounded = false;
+      }
+
+      // Walk cycle phase driven by distance traveled
+      walker.stridePhase += horizSpeed * clampedDt * (running ? 2.15 : 2.35);
+      walker.running = running;
+      walker.speed = horizSpeed;
+      return walker;
+    }
+
+    function stepPigeons(pigeons, walker, dt) {
+      const clampedDt = Math.min(dt, 0.05);
+      const startleDist = walker.running ? 6.0 : 3.8;
+
+      for (const p of pigeons) {
+        const dx = p.x - walker.x;
+        const dz = p.z - walker.z;
+        const dist = Math.hypot(dx, dz);
+
+        if (p.state === 'ground') {
+          if (dist < startleDist && Math.abs(walker.y - p.y) < 2.2) {
+            p.state = 'flying';
+            p.flightTime = 0;
+            p.flightDur = 1.6 + (p.seed * 0.6);
+            p.startX = p.x;
+            p.startY = p.y;
+            p.startZ = p.z;
+            const awayAngle = Math.atan2(dz, dx) + (p.seed - 0.5) * 1.1;
+            const flyDist = 7.5 + p.seed * 5.0;
+            let tx = p.homeX + Math.cos(awayAngle) * flyDist;
+            let tz = p.homeZ + Math.sin(awayAngle) * flyDist;
+            tx = Math.max(-18, Math.min(18, tx));
+            tz = Math.max(-13, Math.min(16, tz));
+            if (Math.hypot(tx, tz) < 4.0) { tx = tx >= 0 ? 5.2 : -5.2; }
+            p.targetX = tx;
+            p.targetY = getBaseFloorHeight(tx, tz);
+            p.targetZ = tz;
+            p.facing = Math.atan2(p.targetX - p.x, p.targetZ - p.z);
+          } else {
+            p.peckTimer += clampedDt * (1.2 + p.seed * 0.8);
+            p.hopOffset = Math.max(0, Math.sin(p.peckTimer * 2.2)) * 0.04;
+          }
+        } else if (p.state === 'flying') {
+          p.flightTime += clampedDt;
+          const u = Math.min(1, p.flightTime / p.flightDur);
+          p.x = p.startX + (p.targetX - p.startX) * u;
+          p.z = p.startZ + (p.targetZ - p.startZ) * u;
+          const arc = Math.sin(u * Math.PI) * (3.6 + p.seed * 1.8);
+          p.y = p.startY + (p.targetY - p.startY) * u + arc;
+          p.flapPhase += clampedDt * 28.0;
+          if (u >= 1) {
+            p.state = 'ground';
+            p.y = p.targetY;
+            p.hopOffset = 0;
+          }
+        }
+      }
+    }
+    // === PURE_LOGIC_END ===
+
+    // --- Procedural Handwritten SVG Caption Renderer ---
+    // Hand-tuned lowercase script/print glyph paths in normalized 0..10 x 0..14 cell
+    const GLYPHS = {
+      a: ['M7.2,5.6 C5.4,4.2 2.4,4.8 1.8,7.6 C1.3,10.2 3.8,11.4 6.2,9.8 C7.0,9.2 7.4,6.4 7.3,5.2 L7.5,10.8'],
+      b: ['M2.2,1.2 L2.0,10.8 C3.6,11.2 6.8,10.5 7.1,8.0 C7.3,5.6 4.2,4.8 2.1,6.4'],
+      c: ['M7.0,5.8 C5.2,4.4 2.0,5.2 1.8,8.0 C1.7,10.6 4.8,11.4 7.2,9.8'],
+      d: ['M7.2,1.0 L7.2,10.8 M7.1,6.2 C5.2,4.4 2.0,5.2 1.8,8.0 C1.7,10.6 4.8,11.4 7.1,9.5'],
+      e: ['M1.8,8.0 C4.2,7.8 6.8,7.2 6.8,5.8 C6.7,4.5 3.4,4.4 2.0,6.8 C1.0,8.8 2.8,11.2 6.8,10.2'],
+      f: ['M6.6,2.0 C5.6,1.0 3.8,1.5 3.6,3.6 L3.4,11.4 M1.6,5.8 L5.8,5.5'],
+      g: ['M6.8,5.8 C5.0,4.4 2.2,5.0 1.9,7.6 C1.7,10.0 4.6,10.8 6.8,9.2 L6.9,5.4 L6.7,12.4 C6.5,14.2 3.6,14.4 2.2,13.2'],
+      h: ['M2.2,1.2 L2.0,10.8 M2.1,6.8 C3.8,4.6 6.4,4.8 6.8,7.2 L7.0,10.8'],
+      i: ['M3.4,5.4 L3.3,10.8', 'M3.2,2.7 C3.5,2.4 3.9,2.7 3.6,3.1'],
+      j: ['M4.8,5.4 L4.6,12.2 C4.4,13.9 2.5,14.2 1.6,13.2', 'M4.7,2.7 C5.0,2.4 5.4,2.7 5.1,3.1'],
+      k: ['M2.2,1.2 L2.0,10.8 M6.4,5.2 L2.3,8.0 L6.8,10.8'],
+      l: ['M3.2,1.2 C3.1,4.8 3.1,8.2 3.6,10.8'],
+      m: ['M1.4,5.4 L1.4,10.8 M1.5,6.6 C2.6,4.8 4.4,4.8 4.7,6.8 L4.7,10.8 M4.8,6.6 C5.8,4.8 7.8,4.8 8.0,6.8 L8.1,10.8'],
+      n: ['M2.0,5.4 L1.9,10.8 M2.0,6.8 C3.6,4.6 6.2,4.8 6.6,7.0 L6.8,10.8'],
+      o: ['M4.6,5.0 C2.0,5.1 1.4,7.8 2.4,9.8 C3.4,11.3 6.8,11.0 7.4,8.4 C7.9,5.8 6.2,4.9 4.6,5.0'],
+      p: ['M2.2,5.2 L2.0,13.8 M2.2,6.2 C4.0,4.6 7.0,5.2 7.0,7.8 C7.0,10.2 4.2,11.0 2.1,9.8'],
+      q: ['M7.0,5.6 C5.0,4.4 2.0,5.0 1.8,7.8 C1.7,10.2 4.6,10.9 6.9,9.4 L7.0,5.2 L7.1,13.8'],
+      r: ['M2.2,5.4 L2.1,10.8 M2.2,7.2 C3.2,5.2 5.2,4.8 6.4,5.6'],
+      s: ['M6.4,5.8 C4.6,4.6 2.0,5.2 2.2,6.6 C2.5,8.0 6.6,7.8 6.7,9.5 C6.8,11.0 3.4,11.4 1.8,10.0'],
+      t: ['M4.0,2.0 L3.8,9.8 C3.8,10.8 5.0,11.0 6.0,10.4 M1.8,5.4 L5.8,5.2'],
+      u: ['M2.0,5.4 L2.0,9.0 C2.0,11.0 5.4,11.2 6.8,9.0 L6.9,5.4 L7.1,10.8'],
+      v: ['M1.6,5.4 L4.3,10.7 L7.0,5.3'],
+      w: ['M1.2,5.4 L2.8,10.7 L4.6,6.2 L6.4,10.7 L8.0,5.3'],
+      x: ['M1.8,5.4 L6.8,10.8 M6.8,5.4 L1.8,10.8'],
+      y: ['M1.8,5.4 L4.4,10.4 M7.2,5.3 L3.4,13.8'],
+      z: ['M1.8,5.5 L6.8,5.4 L1.8,10.6 L7.0,10.6'],
+      ',': ['M3.2,9.8 C3.6,10.8 3.0,12.2 2.0,12.8'],
+      '.': ['M3.0,10.2 C3.4,9.9 3.8,10.2 3.5,10.6'],
+      ' ': [],
+    };
+    const GLYPH_WIDTHS = { i: 5.5, l: 5.5, t: 6.8, f: 6.8, m: 9.4, w: 9.2, ',': 4.8, '.': 4.5, ' ': 5.2 };
+
+    let currentCaptionText = '';
+    const captionEl = document.getElementById('caption');
+    function renderHandwrittenCaption(text) {
+      if (text === currentCaptionText) return;
+      currentCaptionText = text;
+      captionEl.setAttribute('aria-label', text);
+      captionEl.dataset.caption = text;
+
+      let cursorX = 4;
+      const paths = [];
+      for (let i = 0; i < text.length; i++) {
+        const ch = text[i].toLowerCase();
+        const strokes = GLYPHS[ch] || [];
+        const jitterY = Math.sin(i * 2.7) * 0.35;
+        const tilt = Math.cos(i * 1.9) * 1.4;
+        if (strokes.length) {
+          const d = strokes.join(' ');
+          paths.push(`<g transform="translate(${cursorX.toFixed(1)},${(2 + jitterY).toFixed(1)}) rotate(${tilt.toFixed(1)}, 4, 8)"><path d="${d}"/></g>`);
+        }
+        cursorX += GLYPH_WIDTHS[ch] || 8.0;
+      }
+      const totalW = Math.ceil(cursorX + 6);
+      const scale = 1.45;
+      captionEl.innerHTML = `<svg width="${Math.round(totalW * scale)}" height="${Math.round(18 * scale)}" viewBox="0 0 ${totalW} 18" fill="none" stroke="#3f394a" stroke-width="1.15" stroke-linecap="round" stroke-linejoin="round" opacity="0.88" aria-hidden="true">${paths.join('')}</svg>`;
+    }
+    renderHandwrittenCaption('monteviola, the long steps');
+
+    // --- URL Flags ---
+    const params = new URLSearchParams(window.location.search);
+    const isThumbMode = params.get('thumb') === '1';
+    const isAutoStart = params.get('autostart') === '1';
+    if (isThumbMode) document.body.classList.add('thumb-mode');
+
+    // --- Three.js Renderer Setup (fresh-canvas context acquisition + graceful fallback) ---
+    const stageEl = document.getElementById('stage');
+
+    function tryAcquireContextOnce() {
+      const specs = [
+        ['webgl2', { antialias: false, alpha: true, depth: true, powerPreference: 'default' }],
+        ['webgl2', { antialias: false, alpha: false, depth: true, failIfMajorPerformanceCaveat: false }],
+        ['webgl2', { antialias: false, alpha: true, depth: true, stencil: false, preserveDrawingBuffer: false, failIfMajorPerformanceCaveat: false }],
+      ];
+      for (const [kind, attrs] of specs) {
+        try {
+          const c = document.createElement('canvas');
+          const ctx = c.getContext(kind, attrs);
+          if (ctx && !ctx.isContextLost()) {
+            return { canvas: c, context: ctx };
+          }
+        } catch {
+          // try next spec on a fresh canvas
+        }
+      }
+      return null;
+    }
+
+    async function acquireWebGLContext() {
+      let acquired = tryAcquireContextOnce();
+      if (acquired) return acquired;
+      for (const delay of [120, 260]) {
+        await new Promise((r) => setTimeout(r, delay));
+        acquired = tryAcquireContextOnce();
+        if (acquired) return acquired;
+      }
+      return null;
+    }
+
+    function run2DPencilFallback() {
+      const fbCanvas = document.createElement('canvas');
+      stageEl.appendChild(fbCanvas);
+      const ctx2d = fbCanvas.getContext('2d');
+      let state = isAutoStart ? 'playing' : 'title';
+      document.body.dataset.state = state;
+      const enter = () => {
+        if (state !== 'playing') {
+          state = 'playing';
+          document.body.dataset.state = 'playing';
+        }
+      };
+      document.getElementById('start-hint')?.addEventListener('click', (e) => {
+        e.stopPropagation();
+        enter();
+      });
+      fbCanvas.addEventListener('pointerdown', enter);
+      window.addEventListener('keydown', (e) => {
+        if (state === 'title' && (e.code === 'Enter' || e.code === 'Space')) enter();
+      });
+
+      const draw = () => {
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const dpr = Math.min(window.devicePixelRatio || 1, 2);
+        fbCanvas.width = Math.max(1, Math.floor(w * dpr));
+        fbCanvas.height = Math.max(1, Math.floor(h * dpr));
+        if (!ctx2d) return;
+        ctx2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+        // Warm cotton paper background
+        ctx2d.fillStyle = '#f6f2e9';
+        ctx2d.fillRect(0, 0, w, h);
+
+        // Loose horizontal blue sky strokes
+        ctx2d.strokeStyle = 'rgba(130, 174, 224, 0.35)';
+        ctx2d.lineWidth = 4;
+        for (let y = 26; y < h * 0.42; y += 9) {
+          ctx2d.beginPath();
+          ctx2d.moveTo(20, y);
+          ctx2d.bezierCurveTo(w * 0.35, y - 4, w * 0.65, y + 4, w - 20, y);
+          ctx2d.stroke();
+        }
+
+        // Cream chapel & bell tower
+        const cx = w * 0.5;
+        const baseY = h * 0.56;
+        ctx2d.fillStyle = '#f5ebd7';
+        ctx2d.strokeStyle = '#5a5266';
+        ctx2d.lineWidth = 1.6;
+        ctx2d.fillRect(cx - 58, baseY - 82, 116, 82);
+        ctx2d.strokeRect(cx - 58, baseY - 82, 116, 82);
+        // Bell tower
+        ctx2d.fillRect(cx + 58, baseY - 135, 36, 135);
+        ctx2d.strokeRect(cx + 58, baseY - 135, 36, 135);
+        ctx2d.fillStyle = '#d78267';
+        ctx2d.beginPath();
+        ctx2d.moveTo(cx + 52, baseY - 135);
+        ctx2d.lineTo(cx + 76, baseY - 168);
+        ctx2d.lineTo(cx + 100, baseY - 135);
+        ctx2d.closePath();
+        ctx2d.fill();
+        ctx2d.stroke();
+
+        // Pastel houses left & right
+        const houses = [
+          [cx - 260, baseY - 108, 92, 108, '#c9b8e6'],
+          [cx - 160, baseY - 96, 88, 96, '#f4be9b'],
+          [cx + 140, baseY - 104, 96, 104, '#9ecae8'],
+        ];
+        for (const [hx, hy, hw, hh, col] of houses) {
+          ctx2d.fillStyle = col;
+          ctx2d.fillRect(hx, hy, hw, hh);
+          ctx2d.strokeRect(hx, hy, hw, hh);
+        }
+
+        // Fountain & square
+        ctx2d.fillStyle = '#ebe0d0';
+        ctx2d.fillRect(20, baseY, w - 40, h - baseY - 20);
+        ctx2d.fillStyle = '#87c6d4';
+        ctx2d.beginPath();
+        ctx2d.ellipse(cx, h * 0.72, 85, 28, 0, 0, Math.PI * 2);
+        ctx2d.fill();
+        ctx2d.stroke();
+
+        // Torn paper border
+        ctx2d.strokeStyle = '#f8f5ec';
+        ctx2d.lineWidth = 28;
+        ctx2d.strokeRect(0, 0, w, h);
+      };
+
+      draw();
+      window.addEventListener('resize', draw);
+    }
+
+    async function boot() {
+    const acquired = await acquireWebGLContext();
+    if (!acquired) {
+      run2DPencilFallback();
+      return;
+    }
+
+    const canvasEl = acquired.canvas;
+    const glCtx = acquired.context;
+    stageEl.appendChild(canvasEl);
+
+    let renderer;
+    try {
+      renderer = new THREE.WebGLRenderer({
+        canvas: canvasEl,
+        context: glCtx,
+        antialias: false,
+        powerPreference: 'default',
+      });
+    } catch {
+      canvasEl.remove();
+      run2DPencilFallback();
+      return;
+    }
+
+    const isSoftwareGl = (() => {
+      try {
+        const ext = glCtx.getExtension('WEBGL_debug_renderer_info');
+        const param = ext ? ext.UNMASKED_RENDERER_WEBGL : glCtx.RENDERER;
+        const gpu = String(glCtx.getParameter(param) || '');
+        return /SwiftShader|llvmpipe|softpipe|Software|Basic Render/i.test(gpu);
+      } catch {
+        return false;
+      }
+    })();
+
+    canvasEl.addEventListener('webglcontextlost', (e) => {
+      e.preventDefault();
+      cancelAnimationFrame(frameId);
+      clearTimeout(frameId);
+    });
+    canvasEl.addEventListener('webglcontextrestored', () => {
+      resizePipeline(currentDpr);
+      frameId = requestAnimationFrame(tick);
+    });
+
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = isSoftwareGl ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
+    let maxDpr = isSoftwareGl ? 1.0 : Math.min(window.devicePixelRatio || 1, 1.75);
+    let currentDpr = maxDpr;
+    renderer.setPixelRatio(currentDpr);
+    renderer.setSize(window.innerWidth, window.innerHeight);
+
+    // --- Scene & Cameras ---
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.25, 280);
+
+    // Warm afternoon sun + cool sky/warm ground hemisphere fill
+    const sunDir = new THREE.Vector3(28, 36, 22).normalize();
+    const sunLight = new THREE.DirectionalLight(0xfff1d4, 1.75);
+    sunLight.position.copy(sunDir).multiplyScalar(55);
+    sunLight.castShadow = true;
+    const shadowSize = isSoftwareGl ? 1024 : 2048;
+    sunLight.shadow.mapSize.set(shadowSize, shadowSize);
+    sunLight.shadow.camera.near = 10;
+    sunLight.shadow.camera.far = 125;
+    sunLight.shadow.camera.left = -46;
+    sunLight.shadow.camera.right = 46;
+    sunLight.shadow.camera.top = 46;
+    sunLight.shadow.camera.bottom = -46;
+    sunLight.shadow.bias = -0.0005;
+    sunLight.shadow.normalBias = 0.03;
+    scene.add(sunLight);
+
+    const hemiLight = new THREE.HemisphereLight(0xc9def7, 0xe8d5bf, 0.85);
+    scene.add(hemiLight);
+
+    // --- Render Targets (Lit + Depth; World Normals + Flat Brightness) ---
+    const canHalfFloat = renderer.capabilities.isWebGL2 &&
+      (!!glCtx.getExtension('EXT_color_buffer_half_float') || !!glCtx.getExtension('EXT_color_buffer_float'));
+    const rtType = canHalfFloat ? THREE.HalfFloatType : THREE.UnsignedByteType;
+
+    function createRenderTargets(w, h) {
+      const depthTex = new THREE.DepthTexture(w, h);
+      depthTex.type = THREE.UnsignedIntType;
+      depthTex.format = THREE.DepthFormat;
+      depthTex.minFilter = THREE.NearestFilter;
+      depthTex.magFilter = THREE.NearestFilter;
+
+      const lit = new THREE.WebGLRenderTarget(w, h, {
+        type: rtType,
+        minFilter: THREE.LinearFilter,
+        magFilter: THREE.LinearFilter,
+        depthBuffer: true,
+        depthTexture: depthTex,
+      });
+
+      const data = new THREE.WebGLRenderTarget(w, h, {
+        type: rtType,
+        minFilter: THREE.NearestFilter,
+        magFilter: THREE.NearestFilter,
+        depthBuffer: true,
+      });
+
+      return { lit, data, depthTex };
+    }
+
+    let rtW = Math.max(1, Math.floor(window.innerWidth * currentDpr));
+    let rtH = Math.max(1, Math.floor(window.innerHeight * currentDpr));
+    let targets = createRenderTargets(rtW, rtH);
+
+    // Override Material for Target B: RGB = world normal * 0.5 + 0.5, A = flat albedo brightness
+    const dataOverrideMaterial = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      vertexShader: `
+        in vec3 color;
+        out vec3 vWorldNormal;
+        out float vFlatLuma;
+        void main() {
+          vWorldNormal = normalize(mat3(modelMatrix) * normal);
+          vFlatLuma = dot(color, vec3(0.2126, 0.7152, 0.0722));
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }
+      `,
+      fragmentShader: `
+        precision highp float;
+        in vec3 vWorldNormal;
+        in float vFlatLuma;
+        out vec4 fragColor;
+        void main() {
+          vec3 n = normalize(vWorldNormal) * 0.5 + 0.5;
+          fragColor = vec4(n, clamp(vFlatLuma, 0.0, 1.0));
+        }
+      `,
+    });
+
+    // --- Post-Processing Coloured Pencil Shader ---
+    const postScene = new THREE.Scene();
+    const postCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    const postMaterial = new THREE.ShaderMaterial({
+      glslVersion: THREE.GLSL3,
+      depthTest: false,
+      depthWrite: false,
+      uniforms: {
+        tLit: { value: targets.lit.texture },
+        tDepth: { value: targets.depthTex },
+        tData: { value: targets.data.texture },
+        uInvProjView: { value: new THREE.Matrix4() },
+        uCamPos: { value: new THREE.Vector3() },
+        uSunDir: { value: sunDir.clone() },
+        uResolution: { value: new THREE.Vector2(rtW, rtH) },
+        uTime: { value: 0 },
+      },
+      vertexShader: `
+        out vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = vec4(position.xy, 0.0, 1.0);
+        }
+      `,
+      fragmentShader: `
+        precision highp float;
+
+        uniform sampler2D tLit;
+        uniform sampler2D tDepth;
+        uniform sampler2D tData;
+        uniform mat4 uInvProjView;
+        uniform vec3 uCamPos;
+        uniform vec3 uSunDir;
+        uniform vec2 uResolution;
+        uniform float uTime;
+
+        in vec2 vUv;
+        out vec4 fragColor;
+
+        float hash12(vec2 p) {
+          vec3 p3 = fract(vec3(p.xyx) * 0.1031);
+          p3 += dot(p3, p3.yzx + 33.33);
+          return fract((p3.x + p3.y) * p3.z);
+        }
+
+        float hash13(vec3 p3) {
+          p3 = fract(p3 * 0.1031);
+          p3 += dot(p3, p3.zyx + 31.32);
+          return fract((p3.x + p3.y) * p3.z);
+        }
+
+        float noise2(vec2 p) {
+          vec2 i = floor(p);
+          vec2 f = fract(p);
+          vec2 u = f * f * (3.0 - 2.0 * f);
+          return mix(
+            mix(hash12(i), hash12(i + vec2(1.0, 0.0)), u.x),
+            mix(hash12(i + vec2(0.0, 1.0)), hash12(i + vec2(1.0, 1.0)), u.x),
+            u.y
+          );
+        }
+
+        float noise3(vec3 p) {
+          vec3 i = floor(p);
+          vec3 f = fract(p);
+          vec3 u = f * f * (3.0 - 2.0 * f);
+          float n000 = hash13(i);
+          float n100 = hash13(i + vec3(1.0, 0.0, 0.0));
+          float n010 = hash13(i + vec3(0.0, 1.0, 0.0));
+          float n110 = hash13(i + vec3(1.0, 1.0, 0.0));
+          float n001 = hash13(i + vec3(0.0, 0.0, 1.0));
+          float n101 = hash13(i + vec3(1.0, 0.0, 1.0));
+          float n011 = hash13(i + vec3(0.0, 1.0, 1.0));
+          float n111 = hash13(i + vec3(1.0, 1.0, 1.0));
+          float nx00 = mix(n000, n100, u.x);
+          float nx10 = mix(n010, n110, u.x);
+          float nx01 = mix(n001, n101, u.x);
+          float nx11 = mix(n011, n111, u.x);
+          float nxy0 = mix(nx00, nx10, u.y);
+          float nxy1 = mix(nx01, nx11, u.y);
+          return mix(nxy0, nxy1, u.z);
+        }
+
+        float fbm2(vec2 p) {
+          float v = 0.0;
+          float a = 0.5;
+          for (int i = 0; i < 4; i++) {
+            v += a * noise2(p);
+            p = p * 2.03 + vec2(17.1, 31.7);
+            a *= 0.5;
+          }
+          return v;
+        }
+
+        vec3 reconstructWorldPos(vec2 uv, float depth) {
+          vec4 ndc = vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
+          vec4 wp = uInvProjView * ndc;
+          return wp.xyz / wp.w;
+        }
+
+        // World-space triplanar paper tooth so texture lives on surfaces
+        float worldPaperTooth(vec3 wp, vec3 wn, float dist) {
+          vec3 blend = abs(wn);
+          blend = pow(blend, vec3(3.0));
+          blend /= max(blend.x + blend.y + blend.z, 1e-4);
+
+          float freq = mix(22.0, 3.5, smoothstep(8.0, 65.0, dist));
+          float tx = noise2(wp.yz * freq) * 0.65 + noise2(wp.yz * freq * 2.4 + 11.3) * 0.35;
+          float ty = noise2(wp.xz * freq) * 0.65 + noise2(wp.xz * freq * 2.4 + 23.7) * 0.35;
+          float tz = noise2(wp.xy * freq) * 0.65 + noise2(wp.xy * freq * 2.4 + 37.1) * 0.35;
+          float tWorld = tx * blend.x + ty * blend.y + tz * blend.z;
+
+          float tScreen = noise2(gl_FragCoord.xy * 0.42) * 0.65 + hash12(floor(gl_FragCoord.xy)) * 0.35;
+          return mix(tWorld, tScreen, 0.28 + 0.32 * smoothstep(20.0, 90.0, dist));
+        }
+
+        // Surface-locked octave-blended parallel pencil strokes (~4px spacing)
+        float surfaceStroke(float coord, float rate, float tooth) {
+          float targetFreq = 0.24 / max(rate, 1e-4);
+          float lf = log2(clamp(targetFreq, 0.05, 512.0));
+          float o0 = floor(lf);
+          float blend = fract(lf);
+
+          float f0 = exp2(o0);
+          float f1 = f0 * 2.0;
+
+          float w0 = abs(fract(coord * f0) - 0.5) * 2.0;
+          float w1 = abs(fract(coord * f1) - 0.5) * 2.0;
+
+          // Asymmetric pencil ridge profile with tooth break-up
+          float s0 = smoothstep(0.24, 0.78, w0 + (tooth - 0.5) * 0.30);
+          float s1 = smoothstep(0.24, 0.78, w1 + (tooth - 0.5) * 0.30);
+          return mix(s0, s1, blend);
+        }
+
+        void main() {
+          vec2 texel = 1.0 / uResolution;
+          float depth = texture(tDepth, vUv).r;
+          vec3 worldPos = reconstructWorldPos(vUv, depth);
+
+          // Fine paper grain everywhere
+          float fineGrain = hash12(floor(gl_FragCoord.xy * 1.0) + vec2(3.1, 7.4));
+          float toothGrain = noise2(gl_FragCoord.xy * 0.38);
+          float globalPaperGrain = mix(fineGrain, toothGrain, 0.55);
+
+          vec3 paper = vec3(0.962, 0.946, 0.912) * (0.978 + 0.042 * globalPaperGrain);
+          vec3 col = paper;
+
+          if (depth >= 0.99995) {
+            // --- SKY: loose horizontal blue strokes, paper-white clouds & lavender undersides ---
+            vec3 rayDir = normalize(worldPos - uCamPos);
+            float el = clamp(rayDir.y, 0.0, 1.0);
+            float az = atan(rayDir.z, rayDir.x);
+
+            // Loose horizontal pencil strokes
+            float hWave = noise2(vec2(az * 7.0, el * 22.0)) * 2.4;
+            float strokeBandA = abs(fract((el * 36.0 + hWave * 0.14)) - 0.5) * 2.0;
+            float strokeBandB = abs(fract((el * 74.0 + hWave * 0.22 + 0.37)) - 0.5) * 2.0;
+            float skyTooth = noise2(vec2(az * 42.0, el * 130.0)) * 0.5 + globalPaperGrain * 0.5;
+            float skyStroke = mix(
+              smoothstep(0.18, 0.85, strokeBandA + (skyTooth - 0.5) * 0.42),
+              smoothstep(0.22, 0.85, strokeBandB + (skyTooth - 0.5) * 0.36),
+              0.45
+            );
+
+            vec3 skyZenith = vec3(0.46, 0.69, 0.92);
+            vec3 skyHorizon = vec3(0.84, 0.88, 0.93);
+            vec3 skyPigment = mix(skyHorizon, skyZenith, smoothstep(0.02, 0.50, el));
+
+            // Clouds projected on sky plane (paper-white tops, lavender undersides)
+            vec2 cloudCoord = rayDir.xz / (max(rayDir.y, 0.055) + 0.14) * 0.42 + vec2(uTime * 0.005, uTime * 0.002);
+            float cloudBase = fbm2(cloudCoord);
+            float cloudLit = fbm2(cloudCoord - uSunDir.xz * 0.12 + vec2(0.0, 0.08));
+            float cloudMask = smoothstep(0.42, 0.58, cloudBase) * smoothstep(0.03, 0.14, el);
+
+            // Paint sky strokes, leaving crisp paper-white inside cloud tops
+            float skyCover = skyStroke * (0.66 + 0.24 * skyTooth) * (1.0 - cloudMask * 0.96);
+            col *= mix(vec3(1.0), skyPigment, clamp(skyCover, 0.0, 0.86));
+
+            // Lavender undersides of clouds
+            float underShadow = clamp((cloudBase - cloudLit + 0.06) * 4.5, 0.0, 1.0);
+            float cloudStroke = smoothstep(0.22, 0.80, strokeBandB + (skyTooth - 0.5) * 0.38);
+            float lavenderAmt = cloudMask * underShadow * smoothstep(0.04, 0.20, el) * (0.50 + 0.48 * cloudStroke);
+            vec3 cloudLavender = vec3(0.65, 0.61, 0.84);
+            col *= mix(vec3(1.0), cloudLavender, clamp(lavenderAmt * 0.78, 0.0, 0.80));
+          } else {
+            // --- SCENE SURFACES ---
+            vec4 litSample = texture(tLit, vUv);
+            vec4 data0 = texture(tData, vUv);
+            vec3 worldNormal = normalize(data0.rgb * 2.0 - 1.0);
+            float flatLuma = max(data0.a, 0.06);
+
+            float litLuma = dot(litSample.rgb, vec3(0.2126, 0.7152, 0.0722));
+            float lightRatio = litLuma / flatLuma;
+
+            // Recover surface's own flat colour & sun/shade balance
+            vec3 flatRGB = clamp(litSample.rgb / max(lightRatio, 0.09), 0.0, 1.0);
+            float avgF = (flatRGB.r + flatRGB.g + flatRGB.b) / 3.0;
+            vec3 pastelRGB = clamp(mix(vec3(avgF), flatRGB, 1.15), 0.08, 0.98);
+            pastelRGB = mix(pastelRGB, vec3(0.97), 0.08);
+
+            float dist = length(worldPos - uCamPos);
+            float tooth = worldPaperTooth(worldPos, worldNormal, dist);
+
+            // Fixed diagonal stroke direction 1 (primary colour strokes)
+            vec3 dir1 = normalize(vec3(0.58, 0.74, 0.34));
+            float wobble1 = (noise3(worldPos * 0.85) - 0.5) * 0.11;
+            float coord1 = dot(worldPos, dir1) + wobble1;
+            float rate1 = length(vec2(dFdx(coord1), dFdy(coord1)));
+            float stroke1 = surfaceStroke(coord1, rate1, tooth);
+
+            // Fixed diagonal stroke direction 2 (cool violet shadow cross-hatching)
+            vec3 dir2 = normalize(vec3(-0.62, 0.64, -0.45));
+            float wobble2 = (noise3(worldPos * 0.85 + vec3(13.7, 5.2, 9.1)) - 0.5) * 0.11;
+            float coord2 = dot(worldPos, dir2) + wobble2;
+            float rate2 = length(vec2(dFdx(coord2), dFdy(coord2)));
+            float stroke2 = surfaceStroke(coord2, rate2, tooth);
+
+            float sunFactor = smoothstep(0.45, 0.94, lightRatio);
+            float shadeFactor = 1.0 - smoothstep(0.28, 0.74, lightRatio);
+
+            // 1. Faint warm wash where the sun falls
+            float warmWash = sunFactor * (0.26 + 0.14 * tooth);
+            col *= mix(vec3(1.0), vec3(1.04, 0.99, 0.88), warmWash);
+
+            // 2. Surface's own colour laid lightly all over (under-filled, paper showing between strokes)
+            float lightFill = mix(0.24, 0.54, stroke1) * mix(0.68, 1.06, tooth);
+            col *= mix(vec3(1.0), pastelRGB, clamp(lightFill, 0.0, 0.74));
+
+            // 3. Strokes of that colour pressed harder in shade
+            vec3 pressedColor = pow(pastelRGB, vec3(1.38));
+            float shadeStrokes = stroke1 * shadeFactor * mix(0.52, 1.15, tooth);
+            col *= mix(vec3(1.0), pressedColor, clamp(shadeStrokes * 0.68, 0.0, 0.84));
+
+            // 4. Cool violet shadow-pencil strokes in second direction where light doesn't reach
+            vec3 violetPencil = vec3(0.46, 0.40, 0.70);
+            float shadowCross = stroke2 * pow(shadeFactor, 1.12) * mix(0.50, 1.15, tooth);
+            col *= mix(vec3(1.0), violetPencil, clamp(shadowCross * 0.56, 0.0, 0.76));
+
+            // --- SOFT, WOBBLY OUTLINES ---
+            vec2 wobOffset = vec2(
+              sin(vUv.y * 230.0 + vUv.x * 80.0),
+              cos(vUv.x * 230.0 + vUv.y * 80.0)
+            ) * texel * 1.15;
+            vec2 sampleUv = clamp(vUv + wobOffset, texel, 1.0 - texel);
+            float stepPx = 1.35;
+            vec2 offX = vec2(texel.x * stepPx, 0.0);
+            vec2 offY = vec2(0.0, texel.y * stepPx);
+
+            float dL = texture(tDepth, sampleUv - offX).r;
+            float dR = texture(tDepth, sampleUv + offX).r;
+            float dD = texture(tDepth, sampleUv - offY).r;
+            float dU = texture(tDepth, sampleUv + offY).r;
+
+            float z0 = dist;
+            float zL = length(reconstructWorldPos(sampleUv - offX, dL) - uCamPos);
+            float zR = length(reconstructWorldPos(sampleUv + offX, dR) - uCamPos);
+            float zD = length(reconstructWorldPos(sampleUv - offY, dD) - uCamPos);
+            float zU = length(reconstructWorldPos(sampleUv + offY, dU) - uCamPos);
+
+            float depthDiff = max(max(abs(z0 - zL), abs(z0 - zR)), max(abs(z0 - zD), abs(z0 - zU))) / max(z0 * 0.18, 0.45);
+            float depthEdge = smoothstep(0.16, 0.48, depthDiff);
+
+            vec4 dataL = texture(tData, sampleUv - offX);
+            vec4 dataR = texture(tData, sampleUv + offX);
+            vec4 dataD = texture(tData, sampleUv - offY);
+            vec4 dataU = texture(tData, sampleUv + offY);
+
+            vec3 nL = normalize(dataL.rgb * 2.0 - 1.0);
+            vec3 nR = normalize(dataR.rgb * 2.0 - 1.0);
+            vec3 nD = normalize(dataD.rgb * 2.0 - 1.0);
+            vec3 nU = normalize(dataU.rgb * 2.0 - 1.0);
+            float normalDiff = 1.0 - min(min(dot(worldNormal, nL), dot(worldNormal, nR)), min(dot(worldNormal, nD), dot(worldNormal, nU)));
+            float normalEdge = smoothstep(0.26, 0.65, normalDiff);
+
+            float lumaDiff = max(
+              max(abs(data0.a - dataL.a), abs(data0.a - dataR.a)),
+              max(abs(data0.a - dataD.a), abs(data0.a - dataU.a))
+            );
+            vec3 c0 = litSample.rgb / max(litLuma, 0.04);
+            vec3 cL = texture(tLit, sampleUv - offX).rgb; cL /= max(dot(cL, vec3(0.2126, 0.7152, 0.0722)), 0.04);
+            vec3 cR = texture(tLit, sampleUv + offX).rgb; cR /= max(dot(cR, vec3(0.2126, 0.7152, 0.0722)), 0.04);
+            vec3 cD = texture(tLit, sampleUv - offY).rgb; cD /= max(dot(cD, vec3(0.2126, 0.7152, 0.0722)), 0.04);
+            vec3 cU = texture(tLit, sampleUv + offY).rgb; cU /= max(dot(cU, vec3(0.2126, 0.7152, 0.0722)), 0.04);
+            float chromaDiff = max(max(length(c0 - cL), length(c0 - cR)), max(length(c0 - cD), length(c0 - cU)));
+            float colorEdge = max(smoothstep(0.055, 0.16, lumaDiff), smoothstep(0.22, 0.55, chromaDiff));
+
+            float edgeFade = 1.0 - smoothstep(24.0, 92.0, dist);
+            float edge = clamp(max(depthEdge, max(normalEdge * 0.85, colorEdge * 0.78)), 0.0, 1.0) * edgeFade;
+            edge *= mix(0.55, 1.0, tooth);
+            col *= mix(vec3(1.0), vec3(0.32, 0.28, 0.37), edge * 0.74);
+
+            // Far things fade into pale blue-grey
+            float farMist = smoothstep(32.0, 155.0, dist);
+            col = mix(col, vec3(0.79, 0.84, 0.90), farMist * 0.84);
+          }
+
+          // Subtle paper grain across everything
+          col *= (0.985 + 0.03 * globalPaperGrain);
+
+          // Torn white paper border around the frame
+          vec2 px = gl_FragCoord.xy;
+          float edgeDist = min(min(px.x, uResolution.x - px.x), min(px.y, uResolution.y - px.y));
+          float perim = (px.x + px.y) * 0.06;
+          float tear = (fbm2(px * 0.035 + vec2(3.1, 8.7)) - 0.5) * 14.0
+                     + (noise2(px * 0.18 + perim) - 0.5) * 5.0;
+          float borderPx = 18.0 + tear;
+          float paperBorder = 1.0 - smoothstep(borderPx - 2.0, borderPx + 1.5, edgeDist);
+          float tearCrease = smoothstep(borderPx - 1.5, borderPx + 1.5, edgeDist)
+                           * (1.0 - smoothstep(borderPx + 1.5, borderPx + 5.5, edgeDist));
+
+          col *= mix(1.0, 0.92, tearCrease * 0.85);
+          vec3 decklePaper = vec3(0.974, 0.964, 0.938) * (0.985 + 0.025 * globalPaperGrain);
+          col = mix(col, decklePaper, paperBorder);
+
+          // Linear -> sRGB output
+          vec3 srgb = pow(max(col, vec3(0.0)), vec3(1.0 / 2.2));
+          fragColor = vec4(srgb, 1.0);
+        }
+      `,
+    });
+    const postQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), postMaterial);
+    postScene.add(postQuad);
+
+    // --- Geometry Painting & Static Merging Helpers ---
+    const _tmpColor = new THREE.Color();
+    function paintGeo(geo, hex, jitter = 0.025) {
+      const g = geo.index ? geo.toNonIndexed() : geo;
+      if (!g.attributes.normal) g.computeVertexNormals();
+      const count = g.attributes.position.count;
+      const colors = new Float32Array(count * 3);
+      _tmpColor.setHex(hex);
+      const r = _tmpColor.r;
+      const gr = _tmpColor.g;
+      const b = _tmpColor.b;
+      for (let i = 0; i < count; i++) {
+        const j = jitter > 0 ? (1.0 + (Math.sin(i * 12.9898) * 0.5) * jitter) : 1.0;
+        colors[i * 3] = Math.min(1, r * j);
+        colors[i * 3 + 1] = Math.min(1, gr * j);
+        colors[i * 3 + 2] = Math.min(1, b * j);
+      }
+      g.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+      return g;
+    }
+
+    function mergeColoredGeometries(geos) {
+      let totalVerts = 0;
+      for (const g of geos) totalVerts += g.attributes.position.count;
+      const pos = new Float32Array(totalVerts * 3);
+      const norm = new Float32Array(totalVerts * 3);
+      const col = new Float32Array(totalVerts * 3);
+      let offset = 0;
+      for (const g of geos) {
+        const p = g.attributes.position.array;
+        const n = g.attributes.normal.array;
+        const c = g.attributes.color.array;
+        pos.set(p, offset * 3);
+        norm.set(n, offset * 3);
+        col.set(c, offset * 3);
+        offset += g.attributes.position.count;
+        g.dispose();
+      }
+      const merged = new THREE.BufferGeometry();
+      merged.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      merged.setAttribute('normal', new THREE.BufferAttribute(norm, 3));
+      merged.setAttribute('color', new THREE.BufferAttribute(col, 3));
+      merged.computeBoundingSphere();
+      return merged;
+    }
+
+    const staticParts = [];
+    const _mat = new THREE.Matrix4();
+    const _quat = new THREE.Quaternion();
+    const _euler = new THREE.Euler();
+    const _pos = new THREE.Vector3();
+    const _scl = new THREE.Vector3();
+
+    function addPart(geo, hex, x, y, z, rx = 0, ry = 0, rz = 0, sx = 1, sy = 1, sz = 1, jitter = 0.02, order = 'XYZ') {
+      const g = paintGeo(geo, hex, jitter);
+      _euler.set(rx, ry, rz, order);
+      _quat.setFromEuler(_euler);
+      _pos.set(x, y, z);
+      _scl.set(sx, sy, sz);
+      _mat.compose(_pos, _quat, _scl);
+      g.applyMatrix4(_mat);
+      staticParts.push(g);
+    }
+
+    function addBox(w, h, d, hex, x, y, z, rx = 0, ry = 0, rz = 0, jitter = 0.02, order = 'XYZ') {
+      const g = new THREE.BoxGeometry(w, h, d);
+      addPart(g, hex, x, y, z, rx, ry, rz, 1, 1, 1, jitter, order);
+    }
+
+    function addCyl(rt, rb, h, segs, hex, x, y, z, rx = 0, ry = 0, rz = 0, jitter = 0.02) {
+      const g = new THREE.CylinderGeometry(rt, rb, h, segs);
+      addPart(g, hex, x, y, z, rx, ry, rz, 1, 1, 1, jitter);
+    }
+
+    // --- BUILD MONTEVIOLA ---
+    function buildMonteviola() {
+      // 1. Main square paving (continuous mortar bed + warm sandstone flagstones)
+      addBox(56.0, 0.28, 38.0, 0xd4c6b2, 0, -0.15, 2.0, 0, 0, 0, 0.01);
+      addBox(44.0, 0.28, 7.0, 0xd4c6b2, -30.0, -0.15, -0.2, 0, 0, 0, 0.01);
+      addBox(44.0, 0.28, 7.0, 0xd4c6b2, 30.0, -0.15, -0.2, 0, 0, 0, 0.01);
+
+      const paverColors = [0xebe0d0, 0xe4d7c4, 0xdfd2be, 0xe8dccb, 0xd9cbb7];
+      for (let gx = -26; gx < 26; gx += 4) {
+        for (let gz = -16; gz < 20; gz += 4) {
+          const ci = Math.abs(gx * 7 + gz * 13) % paverColors.length;
+          addBox(3.92, 0.25, 3.92, paverColors[ci], gx + 2, -0.125, gz + 2, 0, 0, 0, 0.015);
+        }
+      }
+      // Side lane paving (West & East lanes)
+      for (const side of [-1, 1]) {
+        for (let lx = 26; lx <= 46; lx += 4) {
+          const ci = Math.abs(lx * 5) % paverColors.length;
+          addBox(3.92, 0.25, 6.2, paverColors[ci], side * (lx + 2), -0.125, -0.2, 0, 0, 0, 0.015);
+        }
+      }
+      // Decorative stone ring around the fountain
+      addCyl(5.0, 5.0, 0.04, 16, 0xd8cab7, 0, 0.01, 0, 0, 0, 0, 0.01);
+
+      // 2. Central Octagonal Stone Fountain
+      addCyl(3.65, 3.85, 0.18, 8, 0xdcd0c0, 0, 0.09, 0, 0, Math.PI / 8, 0);
+      // 8 basin wall segments forming octagonal rim (height y=0.85)
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4 + Math.PI / 8;
+        const rMid = 2.86;
+        addBox(2.42, 0.72, 0.68, 0xe5d9c8, Math.sin(a) * rMid, 0.49, Math.cos(a) * rMid, 0, a, 0);
+        // Rim coping stone
+        addBox(2.58, 0.11, 0.78, 0xf0e6d8, Math.sin(a) * rMid, 0.80, Math.cos(a) * rMid, 0, a, 0);
+      }
+      // Water inside fountain
+      addCyl(2.55, 2.55, 0.12, 16, 0x87c6d4, 0, 0.60, 0);
+      // Center pedestal & upper basin
+      addCyl(0.55, 0.78, 0.95, 8, 0xe2d5c4, 0, 0.65, 0);
+      addCyl(1.12, 0.55, 0.28, 8, 0xebe0d0, 0, 1.24, 0);
+      addCyl(0.32, 0.42, 0.62, 8, 0xe2d5c4, 0, 1.68, 0);
+      addCyl(0.58, 0.28, 0.16, 8, 0xebe0d0, 0, 1.98, 0);
+
+      // 3. North Retaining Wall & 10 Wide Stone Steps
+      addBox(22.0, 2.55, 1.4, 0xd8cbb8, -16.05, 1.275, -20.0);
+      addBox(22.0, 2.55, 1.4, 0xd8cbb8, 16.05, 1.275, -20.0);
+      addBox(22.2, 0.18, 1.56, 0xe9ded0, -16.05, 2.52, -20.0);
+      addBox(22.2, 0.18, 1.56, 0xe9ded0, 16.05, 2.52, -20.0);
+
+      // 10 wide steps from z=-15.2 (y=0) to z=-20.0 (y=2.2)
+      const stepCount = 10;
+      const stepDepth = 4.8 / stepCount;
+      const stepRise = 2.2 / stepCount;
+      for (let i = 0; i < stepCount; i++) {
+        const h = (i + 1) * stepRise;
+        const zMid = -15.2 - (i + 0.5) * stepDepth;
+        addBox(10.0, h, stepDepth + 0.04, i % 2 === 0 ? 0xe7dbca : 0xe0d3c1, 0, h * 0.5, zMid);
+      }
+      // Step cheek walls / balustrades
+      for (const sx of [-5.35, 5.35]) {
+        for (let i = 0; i < 5; i++) {
+          const zMid = -15.7 - i * 0.96;
+          const baseH = 0.72 + i * 0.44;
+          addBox(0.72, baseH + 0.75, 1.05, 0xded1be, sx, (baseH + 0.75) * 0.5, zMid);
+        }
+        // Newel posts at bottom and top of steps
+        addBox(0.86, 1.15, 0.86, 0xe9ded0, sx, 0.575, -15.1);
+        addBox(0.86, 3.25, 0.86, 0xe9ded0, sx, 1.625, -20.1);
+      }
+
+      // Upper walk terrace paving (y=2.2)
+      for (let gx = -24; gx < 24; gx += 4) {
+        for (let gz = -38; gz < -20; gz += 4) {
+          const ci = Math.abs(gx * 5 + gz * 11) % paverColors.length;
+          addBox(3.96, 0.35, 3.96, paverColors[ci], gx + 2, 2.025, gz + 2, 0, 0, 0, 0.015);
+        }
+      }
+      // Upper terrace perimeter stone garden walls
+      addBox(49.0, 1.05, 0.8, 0xd8cbb8, 0, 2.725, -37.9);
+      addBox(49.4, 0.14, 0.94, 0xe9ded0, 0, 3.28, -37.9);
+      addBox(0.9, 1.3, 18.0, 0xd8cbb8, -24.2, 2.85, -29.0);
+      addBox(0.9, 1.3, 18.0, 0xd8cbb8, 24.2, 2.85, -29.0);
+
+      // 4. Small Cream Chapel with Rose Window & Bell Tower on Upper Walk
+      const chX = -2.5, chY = 2.2, chZ = -31.5;
+      addBox(8.2, 6.2, 10.5, 0xf5ebd7, chX, chY + 3.1, chZ); // cream nave
+      addBox(8.5, 0.45, 10.8, 0xdfd3c0, chX, chY + 0.225, chZ); // stone plinth
+      // Pitched terracotta gable roof
+      const chapelRoofGeo = new THREE.ConeGeometry(6.35, 3.0, 4);
+      addPart(chapelRoofGeo, 0xd78267, chX, chY + 7.7, chZ, 0, Math.PI / 4, 0, 1.02, 1.0, 1.32);
+      // Gable pediment triangle front/back
+      const gableShape = new THREE.Shape();
+      gableShape.moveTo(-4.1, 0); gableShape.lineTo(4.1, 0); gableShape.lineTo(0, 2.65); gableShape.closePath();
+      const gableGeo = new THREE.ExtrudeGeometry(gableShape, { depth: 10.5, bevelEnabled: false });
+      addPart(gableGeo, 0xf5ebd7, chX, chY + 6.18, chZ - 5.25);
+
+      // Chapel arched oak door & stone frame
+      addBox(2.4, 3.1, 0.3, 0xd8cab7, chX, chY + 1.55, chZ + 5.22);
+      addBox(1.75, 2.7, 0.34, 0x8f664b, chX, chY + 1.35, chZ + 5.26);
+      addCyl(0.88, 0.88, 0.34, 12, 0x8f664b, chX, chY + 2.7, chZ + 5.26, Math.PI / 2, 0, 0);
+
+      // Rose Window above door
+      const rwY = chY + 4.85, rwZ = chZ + 5.28;
+      addPart(new THREE.TorusGeometry(1.12, 0.14, 8, 18), 0xe6dac6, chX, rwY, rwZ);
+      addCyl(1.04, 1.04, 0.12, 16, 0xa8bfe0, chX, rwY, rwZ - 0.02, Math.PI / 2, 0, 0);
+      const rosePaneColors = [0xe89ba6, 0xb8a8e3, 0xf2d98d, 0x9ecae8];
+      for (let i = 0; i < 8; i++) {
+        const a = (i * Math.PI) / 4;
+        addBox(0.08, 2.08, 0.16, 0xe6dac6, chX, rwY, rwZ + 0.04, 0, 0, a);
+        addCyl(0.18, 0.18, 0.12, 8, rosePaneColors[i % 4], chX + Math.cos(a + 0.39) * 0.62, rwY + Math.sin(a + 0.39) * 0.62, rwZ + 0.01, Math.PI / 2, 0, 0);
+      }
+      addCyl(0.24, 0.24, 0.16, 8, 0xf2d98d, chX, rwY, rwZ + 0.04, Math.PI / 2, 0, 0);
+
+      // Bell Tower on East flank of Chapel
+      const btX = chX + 5.3, btZ = chZ - 0.7;
+      addBox(2.8, 9.2, 2.8, 0xf5ebd7, btX, chY + 4.6, btZ);
+      // Belfry pillars & open top
+      for (const px of [-1.05, 1.05]) {
+        for (const pz of [-1.05, 1.05]) {
+          addBox(0.65, 2.6, 0.65, 0xf0e4ce, btX + px, chY + 10.5, btZ + pz);
+        }
+      }
+      addBox(2.9, 0.35, 2.9, 0xe4d7c2, btX, chY + 11.9, btZ);
+      // Bronze bell inside belfry
+      addCyl(0.28, 0.55, 0.85, 10, 0xb88b58, btX, chY + 10.35, btZ);
+      // Bell tower spire + finial cross
+      addPart(new THREE.ConeGeometry(2.35, 2.6, 4), 0xd58065, btX, chY + 13.35, btZ, 0, Math.PI / 4, 0);
+      addBox(0.1, 0.9, 0.1, 0x4b4754, btX, chY + 14.95, btZ);
+      addBox(0.55, 0.1, 0.1, 0x4b4754, btX, chY + 15.1, btZ);
+
+      // 5. Big Tree beside the Chapel
+      function addMediterraneanTree(tx, ty, tz, scale = 1.0) {
+        addCyl(0.45 * scale, 0.68 * scale, 3.6 * scale, 8, 0x8d6e58, tx, ty + 1.8 * scale, tz);
+        const branches = [
+          [0.9, 3.4, 0.5, 0.4, 0.2, -0.5],
+          [-0.8, 3.6, -0.4, -0.3, 0.1, 0.5],
+          [0.2, 3.7, -0.9, 0.5, 0.0, 0.1],
+        ];
+        for (const [bx, by, bz, rx, ry, rz] of branches) {
+          addCyl(0.18 * scale, 0.32 * scale, 2.4 * scale, 6, 0x8d6e58, tx + bx * scale, ty + by * scale, tz + bz * scale, rx, ry, rz);
+        }
+        const canopies = [
+          [0, 5.6, 0, 2.6, 0x7ba872],
+          [1.5, 5.0, 0.9, 2.0, 0x89b67d],
+          [-1.5, 5.1, -0.6, 2.1, 0x6f9b67],
+          [0.3, 5.2, -1.5, 1.9, 0x80ac75],
+          [-0.6, 6.2, 0.8, 1.8, 0x90bd84],
+        ];
+        for (const [cx, cy, cz, cr, cHex] of canopies) {
+          const sg = new THREE.IcosahedronGeometry(cr * scale, 1);
+          addPart(sg, cHex, tx + cx * scale, ty + cy * scale, tz + cz * scale, cx, cy, cz, 1.15, 0.72, 1.15, 0.05);
+        }
+      }
+      addMediterraneanTree(8.5, 2.2, -27.5, 1.25);
+
+      // 6. Pastel Houses with white-framed windows, shutters, flower boxes, doors, balconies, awnings & terracotta roofs
+      const HOUSE_PALETTE = {
+        rose: 0xeba8ab,
+        mint: 0xa8dec4,
+        butter: 0xf3df96,
+        lavender: 0xc9b8e6,
+        peach: 0xf4be9b,
+        sky: 0x9ecae8,
+      };
+      const SHUTTER_COLORS = [0x78a88c, 0x7c9ec2, 0xd19477, 0x9d8cbf, 0x81a37b];
+
+      function addHouse({ x, z, y = 0, w, d, storeys, color, shutterColor, faceDir, gableFacingSquare, hasBalcony, awningColor, seed }) {
+        const h = storeys === 3 ? 10.2 : 7.8;
+        // Stone plinth + main pastel body
+        addBox(w + 0.16, 0.65, d + 0.16, 0xd8cbb8, x, y + 0.325, z);
+        addBox(w, h, d, color, x, y + h * 0.5, z, 0, 0, 0, 0.015);
+
+        // Terracotta Gable Roof (facing square vs side-on)
+        const roofH = 2.35;
+        const roofBaseY = y + h;
+        const alongX = (Math.abs(faceDir.x) > 0.5 && gableFacingSquare) || (Math.abs(faceDir.z) > 0.5 && !gableFacingSquare);
+        const span = alongX ? d : w;
+        const length = alongX ? w : d;
+        const gShape = new THREE.Shape();
+        gShape.moveTo(-span * 0.5, 0);
+        gShape.lineTo(span * 0.5, 0);
+        gShape.lineTo(0, roofH);
+        gShape.closePath();
+        const gExt = new THREE.ExtrudeGeometry(gShape, { depth: length, bevelEnabled: false });
+        if (alongX) {
+          addPart(gExt, color, x - length * 0.5, roofBaseY, z, 0, Math.PI / 2, 0);
+        } else {
+          addPart(gExt, color, x, roofBaseY, z - length * 0.5, 0, 0, 0);
+        }
+        // Two terracotta roof slopes
+        const slopeLen = Math.hypot(span * 0.5 + 0.35, roofH + 0.12);
+        const slopeAng = Math.atan2(roofH, span * 0.5);
+        for (const s of [-1, 1]) {
+          if (alongX) {
+            addBox(length + 0.7, 0.18, slopeLen, 0xd68166, x, roofBaseY + roofH * 0.5, z + s * (span * 0.25 + 0.1), s * slopeAng, 0, 0, 0.03);
+          } else {
+            addBox(slopeLen, 0.18, length + 0.7, 0xd68166, x + s * (span * 0.25 + 0.1), roofBaseY + roofH * 0.5, z, 0, 0, -s * slopeAng, 0.03);
+          }
+        }
+        // Chimney + terracotta chimney pot
+        const chimX = x + ((seed % 2 === 0 ? 1 : -1) * w * 0.24);
+        const chimZ = z + ((seed % 3 === 0 ? 1 : -1) * d * 0.22);
+        addBox(0.72, 2.2, 0.72, 0xe8ddd0, chimX, roofBaseY + 1.5, chimZ);
+        addCyl(0.22, 0.26, 0.45, 8, 0xd07b60, chimX, roofBaseY + 2.75, chimZ);
+
+        // Facade details on the front facing the square/lane
+        const rotY = Math.atan2(faceDir.x, faceDir.z);
+        const frontDist = (Math.abs(faceDir.x) > 0.5 ? w : d) * 0.5;
+        const facadeSpan = Math.abs(faceDir.x) > 0.5 ? d : w;
+
+        const toWorld = (lx, ly, lz) => {
+          const cosR = Math.cos(rotY);
+          const sinR = Math.sin(rotY);
+          return [
+            x + lx * cosR + (frontDist + lz) * sinR,
+            y + ly,
+            z - lx * sinR + (frontDist + lz) * cosR,
+          ];
+        };
+
+        // Front door
+        const doorLx = ((seed % 2 === 0) ? -1 : 1) * facadeSpan * 0.22;
+        const [dx, dy, dz] = toWorld(doorLx, 1.25, 0.04);
+        addBox(1.22, 2.4, 0.14, 0xf6f3ec, dx, dy, dz, 0, rotY, 0); // white frame
+        addBox(0.98, 2.2, 0.18, 0x8b674f, dx, dy, dz, 0, rotY, 0); // timber door
+        const [sx, sy, sz] = toWorld(doorLx, 0.1, 0.26);
+        addBox(1.4, 0.2, 0.45, 0xd8cbb8, sx, sy, sz, 0, rotY, 0); // stone threshold
+
+        // Striped Shop Awning (using 'YXZ' order so slope always projects outward from wall)
+        if (awningColor) {
+          const awW = facadeSpan * 0.68;
+          const stripeCount = 7;
+          const stripeW = awW / stripeCount;
+          for (let i = 0; i < stripeCount; i++) {
+            const lx = -awW * 0.5 + (i + 0.5) * stripeW;
+            const [ax, ay, az] = toWorld(lx, 3.10, 0.72);
+            const colHex = i % 2 === 0 ? awningColor : 0xfaf5eb;
+            addBox(stripeW - 0.01, 0.08, 1.55, colHex, ax, ay, az, 0.38, rotY, 0, 0.015, 'YXZ');
+            const [vx, vy, vz] = toWorld(lx, 2.78, 1.44);
+            addBox(stripeW - 0.01, 0.22, 0.05, colHex, vx, vy, vz, 0, rotY, 0, 0.015, 'YXZ');
+          }
+          for (const side of [-1, 1]) {
+            const [rx, ry, rz] = toWorld(side * awW * 0.48, 2.75, 0.72);
+            addBox(0.05, 0.05, 1.45, 0x45424f, rx, ry, rz, 0, rotY, 0, 0.01, 'YXZ');
+          }
+        }
+
+        // Windows per storey
+        const cols = facadeSpan > 7.2 ? 3 : 2;
+        for (let st = 0; st < storeys; st++) {
+          const wy = 1.85 + st * 3.05;
+          for (let c = 0; c < cols; c++) {
+            const lx = cols === 2
+              ? (c === 0 ? -facadeSpan * 0.24 : facadeSpan * 0.24)
+              : (c - 1) * facadeSpan * 0.28;
+            // Skip ground floor window where the door is
+            if (st === 0 && Math.abs(lx - doorLx) < 1.1) continue;
+
+            const [wx, wyW, wz] = toWorld(lx, wy, 0.03);
+            addBox(1.18, 1.65, 0.12, 0xf8f6f0, wx, wyW, wz, 0, rotY, 0); // white window frame
+            addBox(0.92, 1.38, 0.15, 0x7394ad, wx, wyW, wz, 0, rotY, 0); // glass pane
+            addBox(0.94, 0.07, 0.18, 0xf8f6f0, wx, wyW, wz, 0, rotY, 0); // mullion bar
+
+            // Painted shutters (some open, some shut)
+            const isShut = ((seed + st + c) % 4 === 0);
+            if (isShut) {
+              addBox(0.46, 1.44, 0.14, shutterColor, wx, wyW, wz + 0.02, 0, rotY, 0);
+            } else {
+              for (const side of [-1, 1]) {
+                const [shX, shY, shZ] = toWorld(lx + side * 0.76, wy, 0.11);
+                addBox(0.45, 1.44, 0.08, shutterColor, shX, shY, shZ, 0, rotY + side * 0.22, 0);
+              }
+            }
+
+            // Window box of flowers on select windows
+            if ((seed + st + c) % 2 === 1 && !(st === 1 && hasBalcony && c === 0)) {
+              const [fx, fy, fz] = toWorld(lx, wy - 0.85, 0.22);
+              addBox(1.06, 0.24, 0.30, 0xc77e63, fx, fy, fz, 0, rotY, 0);
+              addBox(0.96, 0.16, 0.24, 0x6b9a65, fx, fy + 0.15, fz, 0, rotY, 0);
+              const flowerHex = (st + c) % 2 === 0 ? 0xe76d7c : 0xf2bf66;
+              for (let fi = -1; fi <= 1; fi++) {
+                const [blx, bly, blz] = toWorld(lx + fi * 0.28, wy - 0.62, 0.24);
+                addPart(new THREE.DodecahedronGeometry(0.11, 0), flowerHex, blx, bly, blz);
+              }
+            }
+          }
+        }
+
+        // Little Balcony with iron railings
+        if (hasBalcony && storeys >= 2) {
+          const [bx, by, bz] = toWorld(0, 3.85, 0.56);
+          addBox(2.5, 0.16, 1.1, 0xe2d5c4, bx, by, bz, 0, rotY, 0);
+          // Iron railing posts & top bar
+          for (let ri = -4; ri <= 4; ri++) {
+            const [rx, ry, rz] = toWorld(ri * 0.28, 4.35, 1.05);
+            addBox(0.05, 0.88, 0.05, 0x45424f, rx, ry, rz, 0, rotY, 0);
+          }
+          const [railX, railY, railZ] = toWorld(0, 4.80, 1.05);
+          addBox(2.45, 0.06, 0.07, 0x45424f, railX, railY, railZ, 0, rotY, 0);
+        }
+      }
+
+      const houseConfigs = [
+        // West row (facing +X)
+        { x: -25.6, z: 14.5, w: 6.8, d: 8.6, storeys: 2, color: HOUSE_PALETTE.butter, shutterColor: SHUTTER_COLORS[0], faceDir: { x: 1, z: 0 }, gableFacingSquare: true, hasBalcony: false, awningColor: HOUSE_PALETTE.sky, seed: 1 },
+        { x: -25.8, z: 5.9, w: 7.0, d: 7.4, storeys: 3, color: HOUSE_PALETTE.rose, shutterColor: SHUTTER_COLORS[1], faceDir: { x: 1, z: 0 }, gableFacingSquare: false, hasBalcony: true, awningColor: null, seed: 2 },
+        { x: -25.6, z: -6.3, w: 7.0, d: 7.6, storeys: 3, color: HOUSE_PALETTE.mint, shutterColor: SHUTTER_COLORS[2], faceDir: { x: 1, z: 0 }, gableFacingSquare: true, hasBalcony: false, awningColor: HOUSE_PALETTE.rose, seed: 3 },
+        { x: -25.8, z: -14.6, w: 7.2, d: 8.0, storeys: 2, color: HOUSE_PALETTE.lavender, shutterColor: SHUTTER_COLORS[4], faceDir: { x: 1, z: 0 }, gableFacingSquare: false, hasBalcony: true, awningColor: null, seed: 4 },
+        // West lane houses
+        { x: -33.2, z: -5.8, w: 7.2, d: 6.8, storeys: 3, color: HOUSE_PALETTE.peach, shutterColor: SHUTTER_COLORS[0], faceDir: { x: 0, z: 1 }, gableFacingSquare: false, hasBalcony: true, awningColor: null, seed: 5 },
+        { x: -33.2, z: 5.5, w: 7.2, d: 6.6, storeys: 2, color: HOUSE_PALETTE.sky, shutterColor: SHUTTER_COLORS[3], faceDir: { x: 0, z: -1 }, gableFacingSquare: true, hasBalcony: false, awningColor: null, seed: 6 },
+        { x: -40.8, z: -5.7, w: 7.2, d: 6.6, storeys: 2, color: HOUSE_PALETTE.butter, shutterColor: SHUTTER_COLORS[1], faceDir: { x: 0, z: 1 }, gableFacingSquare: true, hasBalcony: false, awningColor: null, seed: 7 },
+        { x: -40.8, z: 5.4, w: 7.2, d: 6.4, storeys: 3, color: HOUSE_PALETTE.rose, shutterColor: SHUTTER_COLORS[4], faceDir: { x: 0, z: -1 }, gableFacingSquare: false, hasBalcony: true, awningColor: null, seed: 8 },
+        { x: -47.6, z: -0.2, w: 4.5, d: 10.0, storeys: 2, color: HOUSE_PALETTE.cream || 0xf3ead4, shutterColor: SHUTTER_COLORS[0], faceDir: { x: 1, z: 0 }, gableFacingSquare: false, hasBalcony: false, awningColor: null, seed: 9 },
+
+        // East row (facing -X)
+        { x: 25.6, z: 14.5, w: 6.8, d: 8.6, storeys: 2, color: HOUSE_PALETTE.sky, shutterColor: SHUTTER_COLORS[2], faceDir: { x: -1, z: 0 }, gableFacingSquare: false, hasBalcony: true, awningColor: null, seed: 10 },
+        { x: 25.8, z: 5.9, w: 7.0, d: 7.4, storeys: 3, color: HOUSE_PALETTE.peach, shutterColor: SHUTTER_COLORS[0], faceDir: { x: -1, z: 0 }, gableFacingSquare: true, hasBalcony: false, awningColor: HOUSE_PALETTE.butter, seed: 11 },
+        { x: 25.6, z: -6.3, w: 7.0, d: 7.6, storeys: 2, color: HOUSE_PALETTE.butter, shutterColor: SHUTTER_COLORS[1], faceDir: { x: -1, z: 0 }, gableFacingSquare: false, hasBalcony: true, awningColor: null, seed: 12 },
+        { x: 25.8, z: -14.6, w: 7.2, d: 8.0, storeys: 3, color: HOUSE_PALETTE.rose, shutterColor: SHUTTER_COLORS[4], faceDir: { x: -1, z: 0 }, gableFacingSquare: true, hasBalcony: true, awningColor: null, seed: 13 },
+        // East lane houses
+        { x: 33.2, z: -5.8, w: 7.2, d: 6.8, storeys: 3, color: HOUSE_PALETTE.mint, shutterColor: SHUTTER_COLORS[3], faceDir: { x: 0, z: 1 }, gableFacingSquare: true, hasBalcony: false, awningColor: null, seed: 14 },
+        { x: 33.2, z: 5.5, w: 7.2, d: 6.6, storeys: 2, color: HOUSE_PALETTE.lavender, shutterColor: SHUTTER_COLORS[2], faceDir: { x: 0, z: -1 }, gableFacingSquare: false, hasBalcony: true, awningColor: null, seed: 15 },
+        { x: 40.8, z: -5.7, w: 7.2, d: 6.6, storeys: 2, color: HOUSE_PALETTE.sky, shutterColor: SHUTTER_COLORS[0], faceDir: { x: 0, z: 1 }, gableFacingSquare: false, hasBalcony: false, awningColor: null, seed: 16 },
+        { x: 40.8, z: 5.4, w: 7.2, d: 6.4, storeys: 3, color: HOUSE_PALETTE.peach, shutterColor: SHUTTER_COLORS[1], faceDir: { x: 0, z: -1 }, gableFacingSquare: true, hasBalcony: false, awningColor: null, seed: 17 },
+        { x: 47.6, z: -0.2, w: 4.5, d: 10.0, storeys: 2, color: 0xf3ead4, shutterColor: SHUTTER_COLORS[4], faceDir: { x: -1, z: 0 }, gableFacingSquare: false, hasBalcony: false, awningColor: null, seed: 18 },
+
+        // Upper walk flanking houses
+        { x: -19.5, z: -26.0, y: 2.2, w: 7.6, d: 8.4, storeys: 2, color: HOUSE_PALETTE.peach, shutterColor: SHUTTER_COLORS[0], faceDir: { x: 1, z: 0 }, gableFacingSquare: true, hasBalcony: true, awningColor: null, seed: 19 },
+        { x: 19.5, z: -26.8, y: 2.2, w: 7.6, d: 8.4, storeys: 2, color: HOUSE_PALETTE.sky, shutterColor: SHUTTER_COLORS[2], faceDir: { x: -1, z: 0 }, gableFacingSquare: false, hasBalcony: false, awningColor: null, seed: 20 },
+      ];
+      for (const hc of houseConfigs) addHouse(hc);
+
+      // 7. South Low Wall looking out over the Valley
+      addBox(48.0, 0.85, 0.62, 0xd8cbb8, 0, 0.425, 20.0);
+      addBox(48.2, 0.12, 0.76, 0xeadfce, 0, 0.88, 20.0);
+
+      // 8. Valley of Patchwork Fields, Cypress Lines, Olive Trees & Far Blue Hills + Distant Village
+      // Continuous underlying valley terrain slope starting seamlessly under the south wall
+      addBox(320.0, 2.0, 175.0, 0x9eb285, 0, -15.5, 108.0, 0.14, 0, 0, 0.02);
+      const fieldColors = [0xd8c389, 0xa8be89, 0xc4b582, 0x8eaa7a, 0xcfa987, 0xb2b79c, 0x99b385];
+      for (let row = 0; row < 6; row++) {
+        const zMid = 27 + row * 18;
+        const yDrop = -2.2 - row * 3.1;
+        const tilt = 0.16 - row * 0.022;
+        for (let col = -5; col <= 5; col++) {
+          const xMid = col * 24 + ((row % 2) * 10);
+          const ci = Math.abs(row * 5 + col * 3) % fieldColors.length;
+          addBox(23.4, 1.5, 17.8, fieldColors[ci], xMid, yDrop, zMid, tilt, ((row + col) % 3 - 1) * 0.04, 0, 0.03);
+        }
+      }
+      // Cypress lines marching along the valley borders
+      function addCypress(cx, cy, cz, h = 7.5) {
+        addCyl(0.18, 0.24, 1.4, 6, 0x735b49, cx, cy + 0.7, cz);
+        addCyl(0.12, 0.88, h, 8, 0x56775a, cx, cy + 1.2 + h * 0.5, cz, 0, 0, 0, 0.04);
+      }
+      for (let i = 0; i < 8; i++) {
+        addCypress(-18 + i * 2.2, -3.2 - i * 1.4, 28 + i * 7.5, 6.8 + (i % 3) * 0.8);
+        addCypress(26 - i * 1.8, -3.5 - i * 1.5, 32 + i * 8.2, 7.2 + ((i + 1) % 3) * 0.7);
+      }
+      // Olive trees in the valley
+      function addOliveTree(ox, oy, oz) {
+        addCyl(0.24, 0.36, 1.9, 6, 0x826a58, ox, oy + 0.95, oz, 0.1, 0, -0.08);
+        addPart(new THREE.IcosahedronGeometry(1.65, 1), 0x9ab094, ox, oy + 2.35, oz, 0, ox, 0, 1.2, 0.75, 1.1, 0.04);
+        addPart(new THREE.IcosahedronGeometry(1.2, 1), 0xa7bca0, ox + 0.8, oy + 2.1, oz + 0.4, 0, oz, 0, 1.0, 0.7, 1.0, 0.04);
+      }
+      const oliveSpots = [
+        [-28, -2.2, 27], [-11, -2.8, 30], [8, -2.5, 27], [22, -3.0, 31],
+        [-32, -6.2, 46], [-5, -6.4, 48], [14, -6.6, 45], [36, -6.0, 50],
+        [-22, -10.0, 66], [4, -10.4, 64], [28, -10.0, 70],
+      ];
+      for (const [ox, oy, oz] of oliveSpots) addOliveTree(ox, oy, oz);
+
+      // Far blue hills + distant ridge village
+      const hillConfigs = [
+        { x: -125, y: -4, z: 142, r: 64, h: 34, c: 0x8ea3bd },
+        { x: -55, y: -2, z: 138, r: 62, h: 34, c: 0x8ea3bd },
+        { x: 20, y: -4, z: 146, r: 68, h: 38, c: 0x859bb7 },
+        { x: 85, y: -3, z: 136, r: 58, h: 30, c: 0x91a6bf },
+        { x: 145, y: -4, z: 146, r: 64, h: 34, c: 0x8aa0ba },
+        { x: -16, y: 2, z: 168, r: 82, h: 44, c: 0x7c92af },
+      ];
+      for (const hc of hillConfigs) {
+        addPart(new THREE.ConeGeometry(hc.r, hc.h, 12), hc.c, hc.x, hc.y + hc.h * 0.35, hc.z, 0, hc.x * 0.1, 0, 1.6, 1.0, 0.9);
+      }
+      // Distant ridge village perched at (-16, y~16, z=140)
+      const dvColors = [0xf2e8d4, 0xeba8ab, 0xf3df96, 0xc9b8e6, 0xa8dec4];
+      for (let i = 0; i < 9; i++) {
+        const vx = -24 + i * 2.1;
+        const vy = 13.8 + Math.sin(i * 0.7) * 1.2;
+        const vz = 136 + (i % 3) * 2.4;
+        addBox(1.8, 2.2, 1.8, dvColors[i % dvColors.length], vx, vy, vz);
+        addPart(new THREE.ConeGeometry(1.45, 1.0, 4), 0xd4846b, vx, vy + 1.6, vz, 0, Math.PI / 4, 0);
+      }
+      addBox(1.2, 4.4, 1.2, 0xf5ebd7, -16, 15.6, 137);
+      addPart(new THREE.ConeGeometry(0.95, 1.5, 4), 0xd4846b, -16, 18.55, 137, 0, Math.PI / 4, 0);
+
+      // 9. Vineyard Hill Rising Behind the Chapel (rows of vines)
+      // Sloped hillside behind z=-38
+      addBox(120, 4.0, 68, 0xb8bf8e, 0, 10.5, -71, 0.31, 0, 0, 0.03);
+      for (let r = 0; r < 9; r++) {
+        const vz = -42 - r * 5.6;
+        const vy = 3.2 + r * 1.75;
+        // Organic leafy grapevine clusters along trellis rows
+        addBox(56.0, 0.95, 0.68, 0x749e68, 0, vy + 0.80, vz, 0, 0, 0, 0.04);
+        for (let px = -25; px <= 25; px += 3.6) {
+          addCyl(0.06, 0.07, 1.45, 5, 0x876a52, px, vy + 0.72, vz);
+          addPart(new THREE.DodecahedronGeometry(0.68, 0), ((px + r) % 2 === 0 ? 0x7ea86e : 0x6c965f), px + 1.6, vy + 0.95, vz, r, px, 0, 1.4, 0.9, 0.8, 0.04);
+        }
+      }
+
+      // 10. Square Props: Benches, Lamp Posts, Cart of Lemons, Potted Geraniums, Clothesline Pole
+      // Benches
+      const benchSpecs = [
+        { x: -7.5, z: -4.8, rot: 0, y: 0 },
+        { x: 7.5, z: -4.8, rot: 0, y: 0 },
+        { x: -7.5, z: 6.5, rot: Math.PI, y: 0 },
+        { x: 11.6, z: 3.5, rot: -Math.PI / 2, y: 0 },
+        { x: 7.0, z: -23.6, rot: 0, y: 2.2 },
+      ];
+      for (const b of benchSpecs) {
+        const cosR = Math.cos(b.rot), sinR = Math.sin(b.rot);
+        const bw = (lx, ly, lz, w, h, d, hex) => {
+          addBox(w, h, d, hex, b.x + lx * cosR + lz * sinR, b.y + ly, b.z - lx * sinR + lz * cosR, 0, b.rot, 0);
+        };
+        bw(-0.88, 0.26, 0, 0.10, 0.52, 0.56, 0x454350);
+        bw(0.88, 0.26, 0, 0.10, 0.52, 0.56, 0x454350);
+        bw(0, 0.50, 0, 2.05, 0.08, 0.62, 0xb5845d);
+        bw(-0.88, 0.72, -0.26, 0.08, 0.48, 0.08, 0x454350);
+        bw(0.88, 0.72, -0.26, 0.08, 0.48, 0.08, 0x454350);
+        bw(0, 0.84, -0.26, 2.05, 0.26, 0.07, 0xb5845d);
+      }
+
+      // Lamp posts
+      const lampSpots = [
+        [-6.1, 0, -14.6], [6.1, 0, -14.6],
+        [-6.1, 2.2, -20.8], [6.1, 2.2, -20.8],
+        [-16.5, 0, 17.5], [16.5, 0, 17.5],
+      ];
+      for (const [lx, ly, lz] of lampSpots) {
+        addCyl(0.14, 0.22, 0.55, 8, 0x454350, lx, ly + 0.275, lz);
+        addCyl(0.06, 0.09, 3.1, 6, 0x454350, lx, ly + 2.0, lz);
+        addBox(0.36, 0.48, 0.36, 0xf7e6a8, lx, ly + 3.72, lz);
+        addPart(new THREE.ConeGeometry(0.34, 0.26, 4), 0x454350, lx, ly + 4.08, lz, 0, Math.PI / 4, 0);
+      }
+
+      // Cart of Lemons at (-10.5, 0, 9.4)
+      const lcX = -10.5, lcY = 0, lcZ = 9.4, lcRot = 0.28;
+      const cosL = Math.cos(lcRot), sinL = Math.sin(lcRot);
+      const addCartBox = (lx, ly, lz, w, h, d, hex, rx = 0, ry = 0, rz = 0) => {
+        addBox(w, h, d, hex, lcX + lx * cosL + lz * sinL, lcY + ly, lcZ - lx * sinL + lz * cosL, rx, lcRot + ry, rz);
+      };
+      addCartBox(0, 0.58, 0, 2.1, 0.12, 1.35, 0xa87c56); // bed
+      addCartBox(0, 0.85, -0.62, 2.1, 0.45, 0.09, 0x9b704c);
+      addCartBox(0, 0.85, 0.62, 2.1, 0.45, 0.09, 0x9b704c);
+      addCartBox(-1.0, 0.85, 0, 0.09, 0.45, 1.35, 0x9b704c);
+      addCartBox(1.0, 0.85, 0, 0.09, 0.45, 1.35, 0x9b704c);
+      // Shafts & front support leg
+      addCartBox(1.45, 0.54, -0.45, 1.2, 0.07, 0.07, 0x9b704c, 0, 0, -0.15);
+      addCartBox(1.45, 0.54, 0.45, 1.2, 0.07, 0.07, 0x9b704c, 0, 0, -0.15);
+      addCartBox(0.85, 0.28, 0, 0.08, 0.56, 0.08, 0x876042);
+      // Two spoked wheels
+      for (const wz of [-0.74, 0.74]) {
+        const wx = lcX + wz * sinL, wy = 0.52, wzW = lcZ + wz * cosL;
+        addPart(new THREE.TorusGeometry(0.48, 0.055, 6, 14), 0x7b563c, wx, wy, wzW, 0, lcRot, 0);
+        for (let s = 0; s < 4; s++) {
+          addBox(0.05, 0.9, 0.04, 0x8f6649, wx, wy, wzW, 0, lcRot, (s * Math.PI) / 4);
+        }
+      }
+      // Piled yellow lemons & leaves!
+      for (let i = 0; i < 28; i++) {
+        const lx = -0.68 + (i % 7) * 0.22 + ((i * 17) % 5) * 0.02;
+        const lz = -0.38 + Math.floor(i / 7) * 0.24;
+        const ly = 0.82 + (1 - Math.abs(lx) * 0.6) * 0.28 + (i % 3) * 0.09;
+        const gx = lcX + lx * cosL + lz * sinL;
+        const gz = lcZ - lx * sinL + lz * cosL;
+        addPart(new THREE.SphereGeometry(0.115, 7, 6), 0xf6de68, gx, ly, gz, 0, i, 0, 1.25, 0.92, 0.92);
+        if (i % 4 === 0) {
+          addBox(0.14, 0.03, 0.07, 0x6f9e62, gx + 0.07, ly + 0.06, gz, 0.3, i, 0.2);
+        }
+      }
+
+      // Potted Geraniums
+      const potSpots = [
+        [-4.6, 0, -14.8], [4.6, 0, -14.8],
+        [-21.7, 0, 11.2], [-21.7, 0, 3.8], [-21.7, 0, -4.2], [-21.7, 0, -12.0],
+        [21.7, 0, 11.2], [21.7, 0, 3.8], [21.7, 0, -4.2], [21.7, 0, -12.0],
+        [-4.2, 2.2, -25.8], [-0.8, 2.2, -25.8],
+      ];
+      for (let i = 0; i < potSpots.length; i++) {
+        const [px, py, pz] = potSpots[i];
+        addCyl(0.28, 0.20, 0.42, 8, 0xc97b5d, px, py + 0.21, pz);
+        addPart(new THREE.DodecahedronGeometry(0.32, 0), 0x6b9963, px, py + 0.52, pz);
+        const fCol = i % 2 === 0 ? 0xe76674 : 0xed7f8b;
+        for (let b = 0; b < 3; b++) {
+          const ang = b * 2.1 + i;
+          addPart(new THREE.DodecahedronGeometry(0.12, 0), fCol, px + Math.cos(ang) * 0.18, py + 0.72, pz + Math.sin(ang) * 0.18);
+        }
+      }
+
+      // Clothesline pole in SE corner of square
+      addCyl(0.08, 0.11, 4.9, 7, 0x87684f, 14.5, 2.45, 13.5);
+
+      const mergedGeo = mergeColoredGeometries(staticParts);
+      const townMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+      const townMesh = new THREE.Mesh(mergedGeo, townMat);
+      townMesh.castShadow = true;
+      townMesh.receiveShadow = true;
+      scene.add(townMesh);
+    }
+    buildMonteviola();
+
+    // --- Helper for dynamic painted meshes ---
+    function makeDynamicMesh(geo, hex, castShadow = true) {
+      const g = paintGeo(geo, hex, 0.015);
+      const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+      const mesh = new THREE.Mesh(g, mat);
+      mesh.castShadow = castShadow;
+      mesh.receiveShadow = true;
+      return mesh;
+    }
+
+    // --- Washing Day Lines & Swaying Garments ---
+    const swayingGarments = [];
+    function buildWashingLines() {
+      const lines = [
+        // 1. Across top of the 10 steps
+        {
+          a: new THREE.Vector3(-5.3, 5.65, -20.2),
+          b: new THREE.Vector3(5.3, 5.65, -20.2),
+          items: [
+            { t: 0.18, kind: 'sheet', w: 1.25, h: 1.45, color: 0xf7f2e6 },
+            { t: 0.39, kind: 'shirt', w: 0.72, h: 0.85, color: 0x9ecae8 },
+            { t: 0.58, kind: 'towel', w: 0.62, h: 1.05, color: 0xeba8ab },
+            { t: 0.79, kind: 'shirt', w: 0.74, h: 0.88, color: 0xf3df96 },
+          ],
+        },
+        // 2. Across West lane
+        {
+          a: new THREE.Vector3(-25.2, 5.45, -2.5),
+          b: new THREE.Vector3(-25.2, 5.45, 2.1),
+          items: [
+            { t: 0.24, kind: 'sheet', w: 1.1, h: 1.35, color: 0xc9b8e6 },
+            { t: 0.52, kind: 'shirt', w: 0.68, h: 0.82, color: 0xfaf5eb },
+            { t: 0.78, kind: 'towel', w: 0.58, h: 0.95, color: 0xa8dec4 },
+          ],
+        },
+        // 3. Across East lane
+        {
+          a: new THREE.Vector3(25.2, 5.45, -2.5),
+          b: new THREE.Vector3(25.2, 5.45, 2.1),
+          items: [
+            { t: 0.22, kind: 'towel', w: 0.65, h: 1.0, color: 0xf4be9b },
+            { t: 0.50, kind: 'sheet', w: 1.15, h: 1.4, color: 0xf7f2e6 },
+            { t: 0.78, kind: 'shirt', w: 0.7, h: 0.84, color: 0x9ecae8 },
+          ],
+        },
+        // 4. From SE house to clothesline pole
+        {
+          a: new THREE.Vector3(22.2, 4.85, 11.4),
+          b: new THREE.Vector3(14.5, 4.75, 13.5),
+          items: [
+            { t: 0.18, kind: 'sheet', w: 1.2, h: 1.45, color: 0xeba8ab },
+            { t: 0.38, kind: 'shirt', w: 0.72, h: 0.85, color: 0xfaf5eb },
+            { t: 0.56, kind: 'towel', w: 0.6, h: 1.0, color: 0xf3df96 },
+            { t: 0.74, kind: 'shirt', w: 0.7, h: 0.85, color: 0xc9b8e6 },
+            { t: 0.89, kind: 'towel', w: 0.55, h: 0.9, color: 0xa8dec4 },
+          ],
+        },
+      ];
+
+      for (const line of lines) {
+        const dir = new THREE.Vector3().subVectors(line.b, line.a);
+        const len = dir.length();
+        const mid = new THREE.Vector3().addVectors(line.a, line.b).multiplyScalar(0.5);
+        mid.y -= 0.14;
+        // Rope
+        const ropeGeo = new THREE.CylinderGeometry(0.018, 0.018, len, 5);
+        ropeGeo.rotateZ(Math.PI / 2);
+        const rope = makeDynamicMesh(ropeGeo, 0x6f675f, false);
+        rope.position.copy(mid);
+        rope.rotation.y = -Math.atan2(dir.z, dir.x);
+        scene.add(rope);
+
+        const lineAngle = -Math.atan2(dir.z, dir.x);
+        for (let idx = 0; idx < line.items.length; idx++) {
+          const item = line.items[idx];
+          const sag = Math.sin(item.t * Math.PI) * 0.24;
+          const pivot = new THREE.Group();
+          pivot.position.lerpVectors(line.a, line.b, item.t);
+          pivot.position.y -= sag;
+          pivot.rotation.y = lineAngle;
+
+          if (item.kind === 'shirt') {
+            const body = makeDynamicMesh(new THREE.BoxGeometry(item.w * 0.65, item.h, 0.07), item.color);
+            body.position.y = -item.h * 0.5;
+            pivot.add(body);
+            const sleeveL = makeDynamicMesh(new THREE.BoxGeometry(item.w * 0.34, item.h * 0.45, 0.07), item.color);
+            sleeveL.position.set(-item.w * 0.44, -item.h * 0.24, 0);
+            sleeveL.rotation.z = 0.28;
+            pivot.add(sleeveL);
+            const sleeveR = makeDynamicMesh(new THREE.BoxGeometry(item.w * 0.34, item.h * 0.45, 0.07), item.color);
+            sleeveR.position.set(item.w * 0.44, -item.h * 0.24, 0);
+            sleeveR.rotation.z = -0.28;
+            pivot.add(sleeveR);
+          } else {
+            const cloth = makeDynamicMesh(new THREE.BoxGeometry(item.w, item.h, 0.05), item.color);
+            cloth.position.y = -item.h * 0.5;
+            pivot.add(cloth);
+          }
+
+          scene.add(pivot);
+          swayingGarments.push({
+            group: pivot,
+            phase: idx * 1.4 + line.a.x * 0.3,
+            amp: item.kind === 'sheet' ? 0.22 : 0.28,
+          });
+        }
+      }
+    }
+    buildWashingLines();
+
+    // --- Fountain Water Jet Animation ---
+    const fountainDrops = [];
+    function buildFountainJet() {
+      for (let i = 0; i < 12; i++) {
+        const drop = makeDynamicMesh(new THREE.SphereGeometry(0.065, 6, 5), 0xd8eff5, false);
+        scene.add(drop);
+        fountainDrops.push({ mesh: drop, phase: i / 12, angle: (i * Math.PI * 2) / 5 });
+      }
+    }
+    buildFountainJet();
+
+    // --- Ginger Cat on the South Wall ---
+    let catTailPivot, catHeadGroup;
+    function buildGingerCat() {
+      const cat = new THREE.Group();
+      cat.position.set(5.4, 0.94, 20.0);
+      cat.rotation.y = 0.35;
+
+      const body = makeDynamicMesh(new THREE.CapsuleGeometry(0.14, 0.22, 4, 8), 0xe38f4f);
+      body.position.set(0, 0.2, 0);
+      body.rotation.x = 0.2;
+      cat.add(body);
+
+      const chest = makeDynamicMesh(new THREE.SphereGeometry(0.11, 7, 6), 0xf6ead5);
+      chest.position.set(0, 0.18, 0.08);
+      cat.add(chest);
+
+      catHeadGroup = new THREE.Group();
+      catHeadGroup.position.set(0, 0.38, 0.12);
+      const head = makeDynamicMesh(new THREE.SphereGeometry(0.115, 8, 7), 0xe38f4f);
+      catHeadGroup.add(head);
+      for (const s of [-1, 1]) {
+        const ear = makeDynamicMesh(new THREE.ConeGeometry(0.045, 0.09, 4), 0xd97d3f);
+        ear.position.set(s * 0.075, 0.11, 0);
+        ear.rotation.z = -s * 0.22;
+        catHeadGroup.add(ear);
+      }
+      cat.add(catHeadGroup);
+
+      catTailPivot = new THREE.Group();
+      catTailPivot.position.set(0, 0.08, -0.14);
+      const tail = makeDynamicMesh(new THREE.CylinderGeometry(0.025, 0.035, 0.36, 6), 0xdf8543);
+      tail.position.set(0, 0.12, -0.14);
+      tail.rotation.x = -0.95;
+      catTailPivot.add(tail);
+      cat.add(catTailPivot);
+
+      scene.add(cat);
+    }
+    buildGingerCat();
+
+    // --- Flock of Pigeons ---
+    const pigeonStateList = [];
+    const pigeonMeshes = [];
+    function buildPigeons() {
+      const spots = [
+        [-4.2, 4.8], [-3.3, 5.4], [-5.1, 5.2], [4.6, 5.0], [5.4, 4.4],
+        [4.8, 5.8], [-4.8, -5.6], [-3.9, -6.2], [4.4, -6.0], [1.2, 6.2],
+      ];
+      spots.forEach(([px, pz], idx) => {
+        const y = getBaseFloorHeight(px, pz);
+        const state = {
+          x: px, y, z: pz,
+          homeX: px, homeZ: pz,
+          facing: idx * 0.9,
+          state: 'ground',
+          peckTimer: idx * 0.7,
+          hopOffset: 0,
+          flapPhase: 0,
+          flightTime: 0,
+          flightDur: 1.8,
+          startX: px, startY: y, startZ: pz,
+          targetX: px, targetY: y, targetZ: pz,
+          seed: ((idx * 37) % 10) / 10,
+        };
+        pigeonStateList.push(state);
+
+        const g = new THREE.Group();
+        const body = makeDynamicMesh(new THREE.SphereGeometry(0.13, 7, 6), 0x9c98ab);
+        body.scale.set(0.85, 0.85, 1.35);
+        body.position.y = 0.14;
+        g.add(body);
+
+        const head = makeDynamicMesh(new THREE.SphereGeometry(0.075, 6, 5), 0x89849b);
+        head.position.set(0, 0.25, 0.13);
+        g.add(head);
+
+        const beak = makeDynamicMesh(new THREE.ConeGeometry(0.025, 0.06, 4), 0xe69f5c);
+        beak.rotation.x = Math.PI / 2;
+        beak.position.set(0, 0.24, 0.21);
+        g.add(beak);
+
+        const tail = makeDynamicMesh(new THREE.BoxGeometry(0.11, 0.03, 0.16), 0x6f6b80);
+        tail.position.set(0, 0.13, -0.18);
+        tail.rotation.x = 0.25;
+        g.add(tail);
+
+        const wingL = new THREE.Group();
+        wingL.position.set(-0.08, 0.17, 0.0);
+        const wingLMesh = makeDynamicMesh(new THREE.SphereGeometry(0.14, 6, 5), 0xb4b0c2);
+        wingLMesh.scale.set(1.55, 0.22, 0.75);
+        wingLMesh.position.x = -0.14;
+        wingL.add(wingLMesh);
+        g.add(wingL);
+
+        const wingR = new THREE.Group();
+        wingR.position.set(0.08, 0.17, 0.0);
+        const wingRMesh = makeDynamicMesh(new THREE.SphereGeometry(0.14, 6, 5), 0xb4b0c2);
+        wingRMesh.scale.set(1.55, 0.22, 0.75);
+        wingRMesh.position.x = 0.14;
+        wingR.add(wingRMesh);
+        g.add(wingR);
+
+        g.position.set(px, y, pz);
+        scene.add(g);
+        pigeonMeshes.push({ group: g, head, wingL, wingR });
+      });
+    }
+    buildPigeons();
+
+    // --- The Walker: Baker's Lad ---
+    function createWalkerRig() {
+      const root = new THREE.Group();
+
+      const bodyPivot = new THREE.Group();
+      root.add(bodyPivot);
+
+      // Mustard trousers pelvis
+      const pelvis = makeDynamicMesh(new THREE.BoxGeometry(0.36, 0.18, 0.24), 0xd4a448);
+      pelvis.position.y = 0.72;
+      bodyPivot.add(pelvis);
+
+      // White shirt torso
+      const torso = makeDynamicMesh(new THREE.BoxGeometry(0.38, 0.48, 0.24), 0xf6f3ea);
+      torso.position.y = 1.04;
+      bodyPivot.add(torso);
+
+      // Blue neckerchief
+      const kerchiefRing = makeDynamicMesh(new THREE.TorusGeometry(0.125, 0.04, 6, 12), 0x5c84b8);
+      kerchiefRing.rotation.x = Math.PI / 2;
+      kerchiefRing.position.y = 1.29;
+      bodyPivot.add(kerchiefRing);
+      const kerchiefTail = makeDynamicMesh(new THREE.ConeGeometry(0.095, 0.22, 4), 0x5c84b8);
+      kerchiefTail.rotation.x = Math.PI;
+      kerchiefTail.position.set(0, 1.18, 0.14);
+      bodyPivot.add(kerchiefTail);
+
+      // Bread basket on back
+      const basket = makeDynamicMesh(new THREE.CylinderGeometry(0.21, 0.15, 0.42, 8), 0xc79862);
+      basket.position.set(0, 1.06, -0.22);
+      basket.rotation.x = 0.08;
+      bodyPivot.add(basket);
+      const basketRim = makeDynamicMesh(new THREE.TorusGeometry(0.21, 0.03, 5, 10), 0xb0824f);
+      basketRim.rotation.x = Math.PI / 2 + 0.08;
+      basketRim.position.set(0, 1.26, -0.20);
+      bodyPivot.add(basketRim);
+      // Baguettes peeking out
+      for (const [bx, rz] of [[-0.07, 0.18], [0.06, -0.15], [0.0, 0.04]]) {
+        const loaf = makeDynamicMesh(new THREE.CapsuleGeometry(0.055, 0.24, 4, 6), 0xdfb168);
+        loaf.position.set(bx, 1.36, -0.22);
+        loaf.rotation.z = rz;
+        loaf.rotation.x = -0.12;
+        bodyPivot.add(loaf);
+      }
+
+      // Head + Straw Hat with Red Band
+      const headGroup = new THREE.Group();
+      headGroup.position.set(0, 1.44, 0);
+      const head = makeDynamicMesh(new THREE.SphereGeometry(0.145, 9, 8), 0xf4cab2);
+      headGroup.add(head);
+      const hair = makeDynamicMesh(new THREE.SphereGeometry(0.148, 8, 6, 0, Math.PI * 2, 0, Math.PI * 0.55), 0x7d5843);
+      hair.rotation.x = -0.25;
+      headGroup.add(hair);
+      // Straw hat
+      const hatBrim = makeDynamicMesh(new THREE.CylinderGeometry(0.32, 0.33, 0.03, 14), 0xebd38f);
+      hatBrim.position.y = 0.10;
+      headGroup.add(hatBrim);
+      const hatCrown = makeDynamicMesh(new THREE.CylinderGeometry(0.16, 0.17, 0.13, 12), 0xebd38f);
+      hatCrown.position.y = 0.17;
+      headGroup.add(hatCrown);
+      const hatBand = makeDynamicMesh(new THREE.CylinderGeometry(0.168, 0.172, 0.045, 12), 0xd85f66);
+      hatBand.position.y = 0.13;
+      headGroup.add(hatBand);
+      bodyPivot.add(headGroup);
+
+      // Articulated Arms
+      function makeArm(side) {
+        const pivot = new THREE.Group();
+        pivot.position.set(side * 0.25, 1.24, 0);
+        const sleeve = makeDynamicMesh(new THREE.CylinderGeometry(0.065, 0.06, 0.18, 7), 0xf6f3ea);
+        sleeve.position.y = -0.09;
+        pivot.add(sleeve);
+        const forearm = makeDynamicMesh(new THREE.CylinderGeometry(0.05, 0.045, 0.26, 7), 0xf4cab2);
+        forearm.position.y = -0.29;
+        pivot.add(forearm);
+        const hand = makeDynamicMesh(new THREE.SphereGeometry(0.052, 6, 5), 0xf4cab2);
+        hand.position.y = -0.43;
+        pivot.add(hand);
+        bodyPivot.add(pivot);
+        return pivot;
+      }
+      const armL = makeArm(-1);
+      const armR = makeArm(1);
+
+      // Articulated Legs (hip + knee for jump tuck!)
+      function makeLeg(side) {
+        const hip = new THREE.Group();
+        hip.position.set(side * 0.105, 0.68, 0);
+        const thigh = makeDynamicMesh(new THREE.CylinderGeometry(0.078, 0.068, 0.34, 7), 0xd4a448);
+        thigh.position.y = -0.17;
+        hip.add(thigh);
+
+        const knee = new THREE.Group();
+        knee.position.set(0, -0.34, 0);
+        const shin = makeDynamicMesh(new THREE.CylinderGeometry(0.065, 0.055, 0.30, 7), 0xc7983e);
+        shin.position.y = -0.15;
+        knee.add(shin);
+        const shoe = makeDynamicMesh(new THREE.BoxGeometry(0.11, 0.08, 0.19), 0x7c5742);
+        shoe.position.set(0, -0.31, 0.035);
+        knee.add(shoe);
+
+        hip.add(knee);
+        bodyPivot.add(hip);
+        return { hip, knee };
+      }
+      const legL = makeLeg(-1);
+      const legR = makeLeg(1);
+
+      scene.add(root);
+      return { root, bodyPivot, headGroup, armL, armR, legL, legR };
+    }
+    const walkerRig = createWalkerRig();
+
+    // Spawn the baker's lad cleanly in the sunlit square facing the long steps
+    const walkerState = {
+      x: 0.0,
+      y: 0.0,
+      z: 8.5,
+      vx: 0,
+      vz: 0,
+      vy: 0,
+      facing: Math.PI, // facing North (-Z) toward the fountain & steps
+      grounded: true,
+      coyoteTimer: 0,
+      jumpBuffer: 0,
+      stridePhase: 0,
+      running: false,
+      speed: 0,
+      jumpTuck: 0,
+    };
+
+    // --- Game State, Camera & Input ---
+    let gameState = isAutoStart ? 'playing' : 'title';
+    document.body.dataset.state = gameState;
+
+    const camState = {
+      yaw: 0.15,
+      pitch: 0.28,
+      targetDist: 6.4,
+      currentDist: 6.4,
+      pos: new THREE.Vector3(6, 4.5, 16),
+      lookAt: new THREE.Vector3(0, 2.2, -10),
+    };
+
+    const keys = new Set();
+    let jumpJustPressed = false;
+    const canvasPointers = new Map();
+    let lastPinchDist = null;
+    const isCoarsePointer = window.matchMedia && window.matchMedia('(pointer: coarse)').matches;
+
+    const phoneStickEl = document.getElementById('phone-stick');
+    const phoneStickKnobEl = document.getElementById('phone-stick-knob');
+    const phoneJumpBtn = document.getElementById('phone-jump');
+    const phoneRunBtn = document.getElementById('phone-run');
+    const phoneInput = {
+      stickPointerId: null,
+      moveForward: 0,
+      moveRight: 0,
+      runActive: false,
+      jumpPointerFired: false,
+    };
+
+    function resetPhoneStick() {
+      phoneInput.stickPointerId = null;
+      phoneInput.moveForward = 0;
+      phoneInput.moveRight = 0;
+      phoneStickEl?.classList.remove('active');
+      if (phoneStickKnobEl) {
+        phoneStickKnobEl.style.transform = 'translate3d(0px, 0px, 0px)';
+      }
+    }
+
+    function updatePhoneStick(clientX, clientY) {
+      if (!phoneStickEl || !phoneStickKnobEl) return;
+      const rect = phoneStickEl.getBoundingClientRect();
+      const cx = rect.left + rect.width * 0.5;
+      const cy = rect.top + rect.height * 0.5;
+      const maxR = Math.max(18, rect.width * 0.34);
+      const res = computeJoystickAxes(clientX - cx, clientY - cy, maxR, 0.14);
+      phoneInput.moveForward = res.moveForward;
+      phoneInput.moveRight = res.moveRight;
+      phoneStickKnobEl.style.transform = `translate3d(${res.knobX.toFixed(1)}px, ${res.knobY.toFixed(1)}px, 0px)`;
+    }
+
+    if (phoneStickEl) {
+      phoneStickEl.addEventListener('pointerdown', (e) => {
+        if (gameState !== 'playing') return;
+        e.preventDefault();
+        e.stopPropagation();
+        phoneInput.stickPointerId = e.pointerId;
+        phoneStickEl.classList.add('active');
+        try { phoneStickEl.setPointerCapture(e.pointerId); } catch {}
+        updatePhoneStick(e.clientX, e.clientY);
+      });
+      phoneStickEl.addEventListener('pointermove', (e) => {
+        if (phoneInput.stickPointerId !== e.pointerId) return;
+        e.preventDefault();
+        e.stopPropagation();
+        updatePhoneStick(e.clientX, e.clientY);
+      });
+      const endStick = (e) => {
+        if (phoneInput.stickPointerId !== e.pointerId) return;
+        e.stopPropagation();
+        resetPhoneStick();
+      };
+      phoneStickEl.addEventListener('pointerup', endStick);
+      phoneStickEl.addEventListener('pointercancel', endStick);
+    }
+
+    if (phoneRunBtn) {
+      phoneRunBtn.addEventListener('pointerdown', (e) => {
+        e.stopPropagation();
+      });
+      phoneRunBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (gameState !== 'playing') return;
+        phoneInput.runActive = !phoneInput.runActive;
+        phoneRunBtn.setAttribute('aria-pressed', phoneInput.runActive ? 'true' : 'false');
+        phoneRunBtn.classList.toggle('active', phoneInput.runActive);
+        phoneRunBtn.blur();
+      });
+    }
+
+    if (phoneJumpBtn) {
+      phoneJumpBtn.addEventListener('pointerdown', (e) => {
+        if (gameState !== 'playing') return;
+        e.preventDefault();
+        e.stopPropagation();
+        phoneInput.jumpPointerFired = true;
+        jumpJustPressed = true;
+        phoneJumpBtn.classList.add('pressed');
+      });
+      const releaseJump = (e) => {
+        e.stopPropagation();
+        phoneJumpBtn.classList.remove('pressed');
+      };
+      phoneJumpBtn.addEventListener('pointerup', releaseJump);
+      phoneJumpBtn.addEventListener('pointercancel', releaseJump);
+      phoneJumpBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (gameState !== 'playing') return;
+        if (phoneInput.jumpPointerFired) {
+          phoneInput.jumpPointerFired = false;
+        } else {
+          jumpJustPressed = true;
+        }
+        phoneJumpBtn.blur();
+      });
+    }
+
+    function enterPlaying() {
+      if (gameState !== 'playing') {
+        gameState = 'playing';
+        document.body.dataset.state = 'playing';
+        document.getElementById('start-hint')?.blur();
+      }
+      // Request pointer lock on desktop mouse devices (skip on touch/coarse pointers)
+      if (!isSoftwareGl && !isCoarsePointer && renderer.domElement.requestPointerLock) {
+        try {
+          const p = renderer.domElement.requestPointerLock();
+          if (p && p.catch) p.catch(() => {});
+        } catch {}
+      }
+    }
+
+    document.getElementById('start-hint').addEventListener('click', (e) => {
+      e.stopPropagation();
+      enterPlaying();
+    });
+
+    function getPinchDistance() {
+      const pts = Array.from(canvasPointers.values());
+      if (pts.length < 2) return null;
+      return Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+    }
+
+    renderer.domElement.addEventListener('pointerdown', (e) => {
+      if (gameState !== 'playing') {
+        enterPlaying();
+      }
+      canvasPointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      lastPinchDist = getPinchDistance();
+      document.body.classList.add('dragging');
+    });
+
+    function endCanvasPointer(e) {
+      if (canvasPointers.delete(e.pointerId)) {
+        lastPinchDist = getPinchDistance();
+        if (canvasPointers.size === 0) {
+          document.body.classList.remove('dragging');
+        }
+      }
+    }
+    window.addEventListener('pointerup', endCanvasPointer);
+    window.addEventListener('pointercancel', endCanvasPointer);
+
+    window.addEventListener('pointermove', (e) => {
+      if (gameState !== 'playing') return;
+      if (document.pointerLockElement === renderer.domElement) {
+        camState.yaw -= e.movementX * 0.0028;
+        camState.pitch = Math.max(-0.18, Math.min(1.05, camState.pitch + e.movementY * 0.0026));
+      } else if (canvasPointers.has(e.pointerId)) {
+        const prev = canvasPointers.get(e.pointerId);
+        const dx = e.clientX - prev.x;
+        const dy = e.clientY - prev.y;
+        prev.x = e.clientX;
+        prev.y = e.clientY;
+        if (canvasPointers.size === 1) {
+          const sens = e.pointerType === 'touch' ? 0.0056 : 0.0045;
+          camState.yaw -= dx * sens;
+          camState.pitch = Math.max(-0.18, Math.min(1.05, camState.pitch + dy * (sens * 0.88)));
+        } else if (canvasPointers.size === 2) {
+          const nextPinch = getPinchDistance();
+          if (nextPinch !== null && lastPinchDist !== null) {
+            camState.targetDist = Math.max(3.0, Math.min(14.0, camState.targetDist - (nextPinch - lastPinchDist) * 0.025));
+          }
+          lastPinchDist = nextPinch;
+        }
+      }
+    });
+
+    window.addEventListener('wheel', (e) => {
+      if (gameState !== 'playing') return;
+      camState.targetDist = Math.max(3.0, Math.min(14.0, camState.targetDist + e.deltaY * 0.005));
+    }, { passive: true });
+
+    window.addEventListener('keydown', (e) => {
+      if (gameState === 'title' && (e.code === 'Enter' || e.code === 'Space')) {
+        e.preventDefault();
+        enterPlaying();
+        return;
+      }
+      if (e.code === 'Space' && !keys.has('Space')) {
+        jumpJustPressed = true;
+      }
+      keys.add(e.code);
+      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+        e.preventDefault();
+      }
+    });
+
+    window.addEventListener('keyup', (e) => {
+      keys.delete(e.code);
+    });
+
+    window.addEventListener('blur', () => {
+      keys.clear();
+      canvasPointers.clear();
+      lastPinchDist = null;
+      resetPhoneStick();
+      phoneJumpBtn?.classList.remove('pressed');
+      document.body.classList.remove('dragging');
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) {
+        keys.clear();
+        canvasPointers.clear();
+        lastPinchDist = null;
+        resetPhoneStick();
+        phoneJumpBtn?.classList.remove('pressed');
+      }
+    });
+
+    // --- Resize & Adaptive Pixel Ratio ---
+    function resizePipeline(newDpr) {
+      currentDpr = newDpr;
+      renderer.setPixelRatio(currentDpr);
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+
+      rtW = Math.max(1, Math.floor(window.innerWidth * currentDpr));
+      rtH = Math.max(1, Math.floor(window.innerHeight * currentDpr));
+
+      targets.lit.dispose();
+      targets.data.dispose();
+      targets.depthTex.dispose();
+      targets = createRenderTargets(rtW, rtH);
+
+      postMaterial.uniforms.tLit.value = targets.lit.texture;
+      postMaterial.uniforms.tDepth.value = targets.depthTex;
+      postMaterial.uniforms.tData.value = targets.data.texture;
+      postMaterial.uniforms.uResolution.value.set(rtW, rtH);
+    }
+
+    window.addEventListener('resize', () => {
+      resizePipeline(currentDpr);
+    });
+
+    // --- Reusable Math Scratch Objects (Zero-GC Loop) ---
+    const _projView = new THREE.Matrix4();
+    const _invProjView = new THREE.Matrix4();
+    const _desiredCam = new THREE.Vector3();
+    const _desiredLook = new THREE.Vector3();
+
+    let slowFrameCount = 0;
+    let lastTime = performance.now();
+    let elapsed = 0;
+    let frameId = 0;
+
+    function afterDraw(cb) {
+      if (typeof glCtx.fenceSync !== 'function') {
+        frameId = window.setTimeout(cb, 80);
+        return;
+      }
+      const sync = glCtx.fenceSync(glCtx.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      glCtx.flush();
+      const poll = () => {
+        const st = sync && glCtx.getSyncParameter(sync, glCtx.SYNC_STATUS);
+        if (st === glCtx.UNSIGNALED) {
+          frameId = window.setTimeout(poll, 5);
+        } else {
+          if (sync) glCtx.deleteSync(sync);
+          frameId = window.setTimeout(cb, 80);
+        }
+      };
+      frameId = window.setTimeout(poll, 5);
+    }
+
+    function tick(now = performance.now()) {
+      const rawDt = Math.max(0.001, (now - lastTime) * 0.001);
+      lastTime = now;
+      const dt = Math.min(rawDt, 0.05);
+      elapsed += dt;
+
+      // Adaptive DPR downscale if GPU frames stay slow (< 28 fps)
+      if (!isSoftwareGl && rawDt > 0.036 && currentDpr > 0.8) {
+        slowFrameCount++;
+        if (slowFrameCount > 24) {
+          slowFrameCount = 0;
+          resizePipeline(Math.max(0.75, currentDpr - 0.25));
+        }
+      } else {
+        slowFrameCount = Math.max(0, slowFrameCount - 1);
+      }
+
+      // 1. Update Walker Simulation
+      if (gameState === 'playing') {
+        const input = {
+          forward: keys.has('KeyW') || keys.has('ArrowUp'),
+          backward: keys.has('KeyS') || keys.has('ArrowDown'),
+          left: keys.has('KeyA') || keys.has('ArrowLeft'),
+          right: keys.has('KeyD') || keys.has('ArrowRight'),
+          moveForward: phoneInput.moveForward,
+          moveRight: phoneInput.moveRight,
+          run: keys.has('ShiftLeft') || keys.has('ShiftRight') || phoneInput.runActive,
+          jumpPressed: jumpJustPressed,
+          camYaw: camState.yaw,
+        };
+        jumpJustPressed = false;
+        stepWalkerPhysics(walkerState, input, dt);
+        renderHandwrittenCaption(getZoneCaption(walkerState.x, walkerState.y, walkerState.z));
+      } else {
+        jumpJustPressed = false;
+        renderHandwrittenCaption('monteviola, the long steps');
+      }
+
+      // Update Walker Mesh Pose & Limb Animation
+      walkerRig.root.position.set(walkerState.x, walkerState.y, walkerState.z);
+      walkerRig.root.rotation.y = walkerState.facing;
+
+      const strideAmp = Math.min(1, walkerState.speed / 4.2) * (walkerState.running ? 0.85 : 0.58);
+      const swing = Math.sin(walkerState.stridePhase) * strideAmp;
+      const bob = Math.abs(Math.sin(walkerState.stridePhase)) * 0.05 * Math.min(1, walkerState.speed / 3.0);
+
+      const targetTuck = walkerState.grounded ? 0 : 1;
+      walkerState.jumpTuck += (targetTuck - walkerState.jumpTuck) * (1 - Math.exp(-14 * dt));
+
+      walkerRig.bodyPivot.position.y = bob;
+      walkerRig.bodyPivot.rotation.x = walkerState.running ? 0.14 : (walkerState.speed > 0.3 ? 0.05 : 0);
+
+      // Legs swing when walking, tuck when jumping
+      const legAngleL = swing * (1 - walkerState.jumpTuck) - 0.75 * walkerState.jumpTuck;
+      const legAngleR = -swing * (1 - walkerState.jumpTuck) - 0.55 * walkerState.jumpTuck;
+      walkerRig.legL.hip.rotation.x = legAngleL;
+      walkerRig.legR.hip.rotation.x = legAngleR;
+      walkerRig.legL.knee.rotation.x = Math.max(0, -swing * 0.65) * (1 - walkerState.jumpTuck) + 1.25 * walkerState.jumpTuck;
+      walkerRig.legR.knee.rotation.x = Math.max(0, swing * 0.65) * (1 - walkerState.jumpTuck) + 1.05 * walkerState.jumpTuck;
+
+      walkerRig.armL.rotation.x = -swing * 0.85 - 0.45 * walkerState.jumpTuck;
+      walkerRig.armR.rotation.x = swing * 0.85 - 0.45 * walkerState.jumpTuck;
+      walkerRig.armL.rotation.z = -0.06 - 0.25 * walkerState.jumpTuck;
+      walkerRig.armR.rotation.z = 0.06 + 0.25 * walkerState.jumpTuck;
+
+      // 2. Animate Washing Day, Fountain Jet, Ginger Cat & Pigeons
+      for (const g of swayingGarments) {
+        const gust = Math.sin(elapsed * 1.65 + g.phase) * 0.65 + Math.sin(elapsed * 3.1 + g.phase * 1.7) * 0.35;
+        g.group.rotation.x = 0.08 + gust * g.amp;
+        g.group.rotation.z = Math.cos(elapsed * 1.3 + g.phase) * 0.04;
+      }
+
+      for (const d of fountainDrops) {
+        const u = (elapsed * 0.85 + d.phase) % 1.0;
+        const spread = u * 0.52;
+        d.mesh.position.set(
+          Math.cos(d.angle) * spread,
+          1.98 + Math.sin(u * Math.PI) * 1.25 - u * 0.72,
+          Math.sin(d.angle) * spread
+        );
+        const s = 0.55 + Math.sin(u * Math.PI) * 0.65;
+        d.mesh.scale.setScalar(s);
+      }
+
+      if (catTailPivot) {
+        catTailPivot.rotation.z = Math.sin(elapsed * 2.2) * 0.35;
+        catHeadGroup.rotation.y = Math.sin(elapsed * 0.75) * 0.25;
+      }
+
+      stepPigeons(pigeonStateList, walkerState, dt);
+      for (let i = 0; i < pigeonStateList.length; i++) {
+        const ps = pigeonStateList[i];
+        const pm = pigeonMeshes[i];
+        pm.group.position.set(ps.x, ps.y + ps.hopOffset, ps.z);
+        pm.group.rotation.y = ps.facing;
+        if (ps.state === 'flying') {
+          const flap = Math.sin(ps.flapPhase) * 0.95;
+          pm.wingL.rotation.z = flap;
+          pm.wingR.rotation.z = -flap;
+          pm.head.rotation.x = 0;
+        } else {
+          pm.wingL.rotation.z = 0.1;
+          pm.wingR.rotation.z = -0.1;
+          pm.head.rotation.x = Math.max(0, Math.sin(ps.peckTimer * 3.1)) * 0.45;
+        }
+      }
+
+      // 3. Camera Update (Drift in Title, Third-Person + Wall Pull-in in Playing)
+      if (gameState === 'title') {
+        const driftAngle = elapsed * 0.11;
+        _desiredCam.set(
+          Math.sin(driftAngle) * 12.0 + 4.0,
+          4.6 + Math.sin(elapsed * 0.24) * 0.6,
+          14.5 + Math.cos(driftAngle * 0.8) * 3.0
+        );
+        _desiredLook.set(-1.0 + Math.sin(driftAngle * 0.6) * 2.5, 3.0, -14.0);
+        camState.pos.lerp(_desiredCam, 1 - Math.exp(-3.0 * dt));
+        camState.lookAt.lerp(_desiredLook, 1 - Math.exp(-3.0 * dt));
+      } else {
+        const anchorX = walkerState.x;
+        const anchorY = walkerState.y + 1.38;
+        const anchorZ = walkerState.z;
+
+        const horizDist = Math.cos(camState.pitch) * camState.targetDist;
+        const vertOff = Math.sin(camState.pitch) * camState.targetDist;
+        const rawCamX = anchorX + Math.sin(camState.yaw) * horizDist;
+        const rawCamY = Math.max(walkerState.y + 0.45, anchorY + vertOff);
+        const rawCamZ = anchorZ + Math.cos(camState.yaw) * horizDist;
+
+        const safeDist = raycastCameraWalls(anchorX, anchorY, anchorZ, rawCamX, rawCamY, rawCamZ, 1.45);
+        if (safeDist < camState.currentDist) {
+          camState.currentDist = safeDist;
+        } else {
+          camState.currentDist += (safeDist - camState.currentDist) * (1 - Math.exp(-8.0 * dt));
+        }
+
+        const ratio = safeDist > 0.01 ? camState.currentDist / camState.targetDist : 1;
+        _desiredCam.set(
+          anchorX + (rawCamX - anchorX) * ratio,
+          anchorY + (rawCamY - anchorY) * ratio,
+          anchorZ + (rawCamZ - anchorZ) * ratio
+        );
+        _desiredLook.set(anchorX, anchorY + 0.12, anchorZ);
+
+        camState.pos.lerp(_desiredCam, 1 - Math.exp(-14.0 * dt));
+        camState.lookAt.lerp(_desiredLook, 1 - Math.exp(-16.0 * dt));
+      }
+
+      camera.position.copy(camState.pos);
+      camera.lookAt(camState.lookAt);
+      camera.updateMatrixWorld(true);
+      camera.matrixWorldInverse.copy(camera.matrixWorld).invert();
+
+      _projView.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+      _invProjView.copy(_projView).invert();
+
+      // 4. Multi-Target Coloured Pencil Rendering
+      // Pass 1: Lit scene with shadows + depth
+      scene.overrideMaterial = null;
+      renderer.setRenderTarget(targets.lit);
+      renderer.setClearColor(0x000000, 1);
+      renderer.clear(true, true, true);
+      renderer.render(scene, camera);
+
+      // Pass 2: World normals + brightness of each surface's flat colour
+      scene.overrideMaterial = dataOverrideMaterial;
+      renderer.setRenderTarget(targets.data);
+      renderer.setClearColor(0x8080ff, 1);
+      renderer.clear(true, true, false);
+      renderer.render(scene, camera);
+      scene.overrideMaterial = null;
+
+      // Pass 3: Single post-processing coloured pencil shader to screen
+      postMaterial.uniforms.uInvProjView.value.copy(_invProjView);
+      postMaterial.uniforms.uCamPos.value.copy(camera.position);
+      postMaterial.uniforms.uTime.value = elapsed;
+
+      renderer.setRenderTarget(null);
+      renderer.render(postScene, postCamera);
+
+      if (isSoftwareGl) {
+        afterDraw(tick);
+      } else {
+        frameId = requestAnimationFrame(tick);
+      }
+    }
+
+    frameId = requestAnimationFrame(tick);
+
+    window.addEventListener('beforeunload', () => {
+      cancelAnimationFrame(frameId);
+      clearTimeout(frameId);
+      targets.lit.dispose();
+      targets.data.dispose();
+      targets.depthTex.dispose();
+      renderer.dispose();
+    });
+    }
+
+    boot();
+  </script>
+</body>
+</html>
